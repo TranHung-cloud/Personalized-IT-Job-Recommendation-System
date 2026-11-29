@@ -377,6 +377,7 @@ def save_job_to_db(job_data, raw_jd_json):
                     conn=conn
                 )
 
+        seen_skill_ids = set()
         for skill in job_data.get("job_skills") or []:
             execute_query(
                 """
@@ -388,6 +389,9 @@ def save_job_to_db(job_data, raw_jd_json):
                 conn=conn
             )
             if skill.get("id") is not None and pd.notna(skill["id"]):
+                if skill["id"] in seen_skill_ids:
+                    continue
+                seen_skill_ids.add(skill["id"])
                 execute_query(
                     """
                     INSERT INTO job_skill (job_id, sk_id)
