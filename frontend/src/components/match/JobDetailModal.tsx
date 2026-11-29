@@ -6,7 +6,7 @@ import {
   MapPin,
   Wallet,
   Clock3,
-  BriefcaseBusiness,
+  GraduationCap,
   ExternalLink,
   RotateCcw,
   AlertCircle,
@@ -140,13 +140,13 @@ export function JobDetailModal({
     },
     {
       label: "Kinh nghiệm",
-      value: job?.experience,
+      value: job?.experience?.trim() || "Không yêu cầu",
       icon: Clock3,
     },
     {
-      label: "Hình thức",
-      value: job?.workMode,
-      icon: BriefcaseBusiness,
+      label: "Bằng cấp",
+      value: job?.qualification?.trim() || "Không yêu cầu",
+      icon: GraduationCap,
     },
   ].filter((item) => item.value?.trim());
 
