@@ -313,7 +313,7 @@ export default function ProfilePage() {
                       {degree.qual.name} · {degree.degInstitution}
                     </p>
                     <p className="mt-1 text-xs text-[#64748B]">
-                      Cấp bởi {degree.degSignedBy} ·{" "}
+                      Ký bởi {degree.degSignedBy} ·{" "}
                       {formatMonth(degree.degIssuedAt)}
                     </p>
                     {degree.degImgPath && (

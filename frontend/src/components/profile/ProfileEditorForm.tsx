@@ -235,9 +235,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
       </header>
 
       <section className="space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
-        {activeError && (
-          <ToastNotice kind="error" message={activeError} />
-        )}
+        {activeError && <ToastNotice kind="error" message={activeError} />}
         {optionsLoading && (
           <p role="status" className="text-sm text-[#64748B]">
             Đang tải danh sách lựa chọn…
@@ -540,7 +538,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
                   />
                 </label>
                 <label className={labelClass}>
-                  Đơn vị cấp bằng
+                  Người ký
                   <input
                     required
                     maxLength={255}

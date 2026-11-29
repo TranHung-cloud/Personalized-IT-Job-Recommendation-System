@@ -797,7 +797,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                       />
                     </label>
                     <label className={labelClass}>
-                      Đơn vị cấp bằng
+                      Người ký
                       <input
                         required
                         maxLength={255}
