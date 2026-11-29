@@ -24,6 +24,37 @@ from crawl.database import (
     close_connection
 )
 
+from crawl.captcha_check import (
+    is_challenge,
+    click_checkbox,
+    clear_challenge
+)
+
+
+def _handle_challenge_or_wait(page, site_name):
+    """Retry a challenge up to three times, then back off for 30 minutes."""
+    failed_attempts = 0
+    while is_challenge(page):
+        if failed_attempts >= 3:
+            print(f"[CF] {site_name}: xử lý challenge thất bại 3 lần, chờ 30 phút rồi thử lại trang.")
+            time.sleep(1800)
+            return False
+
+        failed_attempts += 1
+        print(f"[CF] {site_name}: lần xử lý challenge {failed_attempts}/3.")
+        try:
+            click_checkbox(page)
+            if clear_challenge(page, timeout=60):
+                print(f"[CF] {site_name}: đã xử lý challenge.")
+                return True
+        except Exception as error:
+            print(f"[CF] {site_name}: lỗi khi xử lý challenge: {error}")
+
+        print(f"[CF] {site_name}: lần {failed_attempts}/3 chưa vượt qua challenge.")
+
+    return True
+
+
 def VietnamWorks_search_body(page_num):
     return {
         "userId": 0,
@@ -133,6 +164,8 @@ def crawl_topcv_url():
                     timeout=60000
                 )
                 wait_and_scroll(page)
+                if not _handle_challenge_or_wait(page, "TopCV"):
+                    continue
                 locator = page.locator('script[type="application/ld+json"]')
                 script_content = locator.all_text_contents()
                 page_next = page.locator('ul[class="pagination"] a[rel="next"]')
@@ -209,6 +242,9 @@ def crawl_itviec_url():
                     wait_until="domcontentloaded",
                     timeout=60000
                 )
+                wait_and_scroll(page)
+                if not _handle_challenge_or_wait(page, "ITviec"):
+                    continue
                 locator = page.locator('script[type="application/ld+json"]')
                 script_content = locator.all_text_contents()
                 page_next = page.locator('div[class="page next"] a[rel="next"]')
@@ -267,14 +303,14 @@ def crawl_vietnamworks_url():
             if begin:
                 proxy = None
                 if PROXY_MODE == MODE.PROXY:
-                    proxy = get_working_proxy_forever(VIETNAMWORKS_URL)
+                    proxy = get_working_proxy_forever(VIETNAMWORKS_JOB_LIST_URL)
                     print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                 context = create_browser_context(p, proxy)
                 page = context.pages[0] if context.pages else context.new_page()
                 begin = False
             try:
-                page.goto(VIETNAMWORKS_URL, wait_until="domcontentloaded", timeout=60000)
+                page.goto(VIETNAMWORKS_JOB_LIST_URL, wait_until="domcontentloaded", timeout=60000)
                 body = VietnamWorks_search_body(page_number-1)
                 response = page.request.post(
                     VIETNAMWORKS_JOB_LIST_URL,
@@ -286,7 +322,6 @@ def crawl_vietnamworks_url():
                     timeout=60000
                 )
                 wait_and_scroll(page)
-
                 if not response.ok:
                     print(f"[MAIN] Lỗi khi gửi yêu cầu POST đến VietnamWorks: {response.status}")
                     break
@@ -323,8 +358,8 @@ def crawl_vietnamworks_url():
 def main():
     try:
         print("[MAIN] Bắt đầu thu thập URL từ topcv.")
-        crawl_topcv_url()
-        time.sleep(30)
+        # crawl_topcv_url()
+        # time.sleep(30)
 
         print("[MAIN] Bắt đầu thu thập URL từ itviec.")
         crawl_itviec_url()
