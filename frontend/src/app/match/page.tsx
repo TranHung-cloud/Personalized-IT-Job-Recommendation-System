@@ -426,7 +426,7 @@ export default function MatchPage() {
       <div className="mx-auto max-w-3xl space-y-5">
         <header className="rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#2563EB]">
-            Khám phá việc làm
+            Gợi ý cho bạn
           </p>
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#0F172A]">
             Công việc dành cho bạn

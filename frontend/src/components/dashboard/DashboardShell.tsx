@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Sparkles,
   Tags,
   UserRound,
   UsersRound,
@@ -31,9 +32,14 @@ type NavigationItem = {
 const navigation: Record<DashboardVariant, NavigationItem[]> = {
   user: [
     {
-      label: "Khám phá việc làm",
-      href: "/match",
+      label: "Việc làm",
+      href: "/jobs",
       icon: BriefcaseBusiness,
+    },
+    {
+      label: "Gợi ý cho bạn",
+      href: "/match",
+      icon: Sparkles,
     },
     { label: "Việc quan tâm", href: "/interest", icon: Bookmark },
     { label: "Hồ sơ của tôi", href: "/profile", icon: UserRound },

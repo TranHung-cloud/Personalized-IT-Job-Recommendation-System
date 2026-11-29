@@ -8,6 +8,7 @@ import {
   Search,
   X,
   LoaderCircle,
+  Sparkles,
 } from "lucide-react";
 
 import { InterestJobCard } from "@/components/interest/InterestJobCard";
@@ -282,8 +283,8 @@ export default function InterestPage() {
               href="/match"
               className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
             >
-              <BriefcaseBusiness size={16} />
-              Khám phá việc làm
+              <Sparkles size={16} />
+              Gợi ý cho bạn
             </a>
           )}
         </div>
@@ -418,8 +419,8 @@ export default function InterestPage() {
                 href="/match"
                 className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
               >
-                <BriefcaseBusiness size={16} />
-                Khám phá việc làm
+                <Sparkles size={16} />
+                Gợi ý cho bạn
               </a>
             </div>
           </section>

@@ -1,6 +1,10 @@
 package com.itjobrecommendation.backend.service;
 
 import java.text.NumberFormat;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -19,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.itjobrecommendation.backend.dto.JobAdminViewDTO;
 import com.itjobrecommendation.backend.dto.JobDetailViewDTO;
 import com.itjobrecommendation.backend.dto.JobInterestViewDTO;
+import com.itjobrecommendation.backend.dto.JobViewDTO;
 import com.itjobrecommendation.backend.entity.Account;
 import com.itjobrecommendation.backend.entity.Job;
 import com.itjobrecommendation.backend.entity.UserInteraction;
@@ -35,6 +40,9 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class JobService {
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private final Clock clock;
     private final MediaService mediaService;
     private final JobRepository jobRepository;
     private final JobLocationRepository jobLocationRepository;
@@ -56,7 +64,7 @@ public class JobService {
     }
 
     @Transactional(readOnly = true)
-    public Page<JobDetailViewDTO> getUserPage(
+    public Page<JobViewDTO> getUserPage(
             Pageable pageable,
             String search,
             List<UUID> locationIds,
@@ -68,13 +76,23 @@ public class JobService {
                 distinctIds(locationIds),
                 distinctIds(skillIds),
                 distinctIds(positionIds),
-                distinctIds(workModeIds)), pageable);
+                distinctIds(workModeIds), expirationBoundary()), pageable);
         Map<UUID, List<String>> locations = getLocationsByJobId(jobs.getContent());
         Map<UUID, List<String>> skills = getSkillsByJobId(jobs.getContent());
-        return jobs.map(job -> toView(
-                job,
+        return jobs.map(job -> new JobViewDTO(
+                job.getId(),
+                job.getTitle(),
+                job.getCompany() == null ? null : job.getCompany().getName(),
+                job.getCompany() == null ? null : job.getCompany().getId(),
+                formatSalary(job),
+                formatExperienceRange(job),
                 locations.getOrDefault(job.getId(), List.of()),
                 skills.getOrDefault(job.getId(), List.of())));
+    }
+
+    private OffsetDateTime expirationBoundary() {
+        LocalDate tomorrowInVietnam = LocalDate.now(clock.withZone(VIETNAM_ZONE)).plusDays(1);
+        return tomorrowInVietnam.atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
     }
 
     @Transactional(readOnly = true)

@@ -1,5 +1,6 @@
 package com.itjobrecommendation.backend.repository;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -31,8 +32,11 @@ public final class JobSpecifications {
             List<UUID> locationIds,
             List<UUID> skillIds,
             List<UUID> positionIds,
-            List<UUID> workModeIds) {
+            List<UUID> workModeIds,
+            OffsetDateTime expirationBoundary) {
         return search(search)
+                .and((root, query, builder) -> builder.greaterThanOrEqualTo(
+                        root.<OffsetDateTime>get("expiredAt"), expirationBoundary))
                 .and((root, query, builder) -> hasAllLocations(root, query, builder, locationIds))
                 .and((root, query, builder) -> hasAllSkills(root, query, builder, skillIds))
                 .and((root, query, builder) -> hasAllPositions(root, builder, positionIds))

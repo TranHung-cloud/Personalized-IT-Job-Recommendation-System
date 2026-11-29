@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.itjobrecommendation.backend.dto.JobAdminViewDTO;
 import com.itjobrecommendation.backend.dto.JobDetailViewDTO;
 import com.itjobrecommendation.backend.dto.JobInterestViewDTO;
+import com.itjobrecommendation.backend.dto.JobViewDTO;
 import com.itjobrecommendation.backend.service.JobService;
 
 import lombok.RequiredArgsConstructor;
@@ -32,7 +33,7 @@ public class JobController {
     private final ObjectMapper objectMapper;
 
     @GetMapping("/jobs/page")
-    public Page<JobDetailViewDTO> getUserJobs(
+    public Page<JobViewDTO> getUserJobs(
             @PageableDefault(size = 20, sort = "postedAt", direction = Sort.Direction.DESC) Pageable pageable,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) List<UUID> locationIds,

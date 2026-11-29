@@ -21,6 +21,17 @@ export type JobAdminView = {
   ignoreCount: string;
 };
 
+export type JobPageView = {
+  jobId: string;
+  title: string | null;
+  companyName: string | null;
+  companyId: string | null;
+  salary: string | null;
+  experience: string | null;
+  location: string[];
+  skills: string[];
+};
+
 export type PageResponse<T> = {
   content: T[];
   totalElements: number;
