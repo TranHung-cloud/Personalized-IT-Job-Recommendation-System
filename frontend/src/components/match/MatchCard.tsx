@@ -137,6 +137,7 @@ export function MatchCard({
   return (
     <motion.article
       drag={!busy && !exitDirection ? "x" : false}
+      dragDirectionLock
       dragElastic={0.2}
       dragMomentum={false}
       onDragEnd={(_, info) => {
