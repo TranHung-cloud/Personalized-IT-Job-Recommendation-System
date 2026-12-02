@@ -5,7 +5,7 @@ from enum import Enum
 
 ROOT_DIR = Path(__file__).resolve().parent
 
-load_dotenv(ROOT_DIR / ".env.public")
+load_dotenv(ROOT_DIR / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID")
@@ -101,4 +101,53 @@ MAX_JOBS_PER_RUN = int(
 class MODE(Enum):
     DIRECT = 1
     PROXY = 2
-PROXY_MODE = MODE.PROXY
+PROXY_MODE = MODE.DIRECT
+
+PROXY_TIMEOUT = 15
+MAX_PROXY_ATTEMPTS = 20
+PROXY_RETRY_DELAY = 120
+
+# =================================
+# WEBSHARE
+# =================================
+
+WEBSHARE_API_KEY = os.getenv("WEBSHARE_API_KEY", "")
+
+
+# =================================
+# OXYLABS
+# =================================
+
+OXYLABS_HOST = "pr.oxylabs.io"
+OXYLABS_PORT = 7777
+
+OXYLABS_USERNAME = os.getenv("OXYLABS_USERNAME", "")
+OXYLABS_PASSWORD = os.getenv("OXYLABS_PASSWORD", "")
+
+
+# =================================
+# COPROXY
+# =================================
+
+COPROXY_PROXIES = [
+    {
+        "host": "82.108.110.190",
+        "port": 26943,
+        "username": os.getenv("COPROXY_USERNAME", ""),
+        "password": os.getenv("COPROXY_PASSWORD", ""),
+    }
+]
+
+
+# =================================
+# NODE4
+# =================================
+
+NODE4_PROXIES = [
+    {
+        "host": "46.173.78.24",
+        "port": 4443,
+        "username": os.getenv("NODE4_USERNAME", ""),
+        "password": os.getenv("NODE4_PASSWORD", ""),
+    }
+]

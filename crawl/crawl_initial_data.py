@@ -3,6 +3,7 @@ import time
 
 from crawl.browser_interact import (
     create_browser_context,
+    close_browser_context,
     wait_and_scroll
 )
 from crawl.proxy_manager import (
@@ -37,6 +38,7 @@ def crawl_company():
     with sync_playwright() as p:
         com_count = 0
         while True:
+            context = None
             try:
                 proxy = get_working_proxy_forever(ITVIEC_COMPANY_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
@@ -70,11 +72,11 @@ def crawl_company():
                             )
                             com_saved.append(company)
             except Exception as e:
-                context.close()
+                close_browser_context(context)
                 continue
             if query == query_parameters[-1]:
                 break
-        context.close()
+        close_browser_context(context)
         print(f"[MAIN] Đã xử lý {com_count} công ty.")
 
 def crawl_position():
@@ -82,6 +84,7 @@ def crawl_position():
     pos_count = 0
     with sync_playwright() as p:
         while True:
+            context = None
             try:
                 proxy = get_working_proxy_forever(ITVIEC_POSITION_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
@@ -121,11 +124,11 @@ def crawl_position():
                         (raw_position, pos_id)
                     )
                     pos_count += 1
-                context.close()
+                close_browser_context(context)
                 break
             except Exception as e:
                 print(f"[MAIN] Lỗi: {e}")
-                context.close()
+                close_browser_context(context)
                 continue
         print(f"[MAIN] Đã xử lý {pos_count} vị trí.")
 
@@ -134,6 +137,7 @@ def crawl_skill():
     sk_count = 0
     with sync_playwright() as p:
         while True:
+            context = None
             try:
                 proxy = get_working_proxy_forever(ITVIEC_SKILL_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
@@ -170,11 +174,11 @@ def crawl_skill():
                         (raw_skill, sk_id)
                     )
                     sk_count += 1
-                context.close()
+                close_browser_context(context)
                 break
             except Exception as e:
                 print(f"[MAIN] Lỗi: {e}")
-                context.close()
+                close_browser_context(context)
                 continue
 
         print(f"[MAIN] Đã xử lý {sk_count} kỹ năng.")

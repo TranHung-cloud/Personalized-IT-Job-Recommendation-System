@@ -4,6 +4,7 @@ import json
 
 from crawl.browser_interact import (
     create_browser_context,
+    close_browser_context,
     wait_and_scroll
 )
 from crawl.proxy_manager import (
@@ -143,20 +144,16 @@ def crawl_topcv_url():
         begin = True
         found_count = 0
         while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
-            if begin:
-                proxy = None
-                if PROXY_MODE == MODE.PROXY:
-                    proxy = get_working_proxy_forever(TOPCV_JOB_LIST_URL)
-                    print(f"[MAIN] Đang sử dụng proxy: {proxy}")
-
-                context = create_browser_context(p, proxy)
-                page = (
-                    context.pages[0]
-                    if context.pages
-                    else context.new_page()
-                )
+            context = None
             try:
-                begin = False
+                if begin:
+                    proxy = None
+                    if PROXY_MODE == MODE.PROXY:
+                        proxy = get_working_proxy_forever(TOPCV_JOB_LIST_URL)
+                        print(f"[MAIN] Đang sử dụng proxy: {proxy}")
+                    context = create_browser_context(p, proxy)
+                    page = context.pages[0] if context.pages else context.new_page()
+                    begin = False
                 url = f"{TOPCV_JOB_LIST_URL}?category_family={CAT_FAMILIES}&page={page_number}"
                 page.goto(
                     url,
@@ -200,12 +197,14 @@ def crawl_topcv_url():
                 if not page_next.is_visible():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
+                page_number += 1
             except Exception as e:
                 print(f"[MAIN] Lỗi khi thu thập từ trang {page_number}: {e}")
-                context.close()
                 begin = True
                 continue
-            page_number += 1
+            finally:
+                close_browser_context(context)
+                begin = True
 
 def crawl_itviec_url():
     site = execute_query("SELECT site_id FROM site WHERE site_name = %s", ("ITviec",), fetch="one")
@@ -221,6 +220,7 @@ def crawl_itviec_url():
         begin = True
         found_count = 0
         while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
+            context = None
             try:
                 if begin:
                     proxy = None
@@ -276,12 +276,14 @@ def crawl_itviec_url():
                 if not page_next.is_visible():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
+                page_number += 1
             except Exception as e:
                 print(f"[MAIN] Lỗi khi thu thập từ trang {page_number}: {e}")
                 begin = True
-                context.close()
                 continue
-            page_number += 1
+            finally:
+                close_browser_context(context)
+                begin = True
 
 def crawl_vietnamworks_url():
     SITE = execute_query("SELECT site_id FROM site WHERE site_name = %s", ("VietnamWorks",), fetch="one")
@@ -300,16 +302,16 @@ def crawl_vietnamworks_url():
         begin = True
 
         while page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL:
-            if begin:
-                proxy = None
-                if PROXY_MODE == MODE.PROXY:
-                    proxy = get_working_proxy_forever(VIETNAMWORKS_JOB_LIST_URL)
-                    print(f"[MAIN] Đang sử dụng proxy: {proxy}")
-
-                context = create_browser_context(p, proxy)
-                page = context.pages[0] if context.pages else context.new_page()
-                begin = False
+            context = None
             try:
+                if begin:
+                    proxy = None
+                    if PROXY_MODE == MODE.PROXY:
+                        proxy = get_working_proxy_forever(VIETNAMWORKS_JOB_LIST_URL)
+                        print(f"[MAIN] Đang sử dụng proxy: {proxy}")
+                    context = create_browser_context(p, proxy)
+                    page = context.pages[0] if context.pages else context.new_page()
+                    begin = False
                 page.goto(VIETNAMWORKS_JOB_LIST_URL, wait_until="domcontentloaded", timeout=60000)
                 body = VietnamWorks_search_body(page_number-1)
                 response = page.request.post(
@@ -352,7 +354,9 @@ def crawl_vietnamworks_url():
 
             except Exception as e:
                 print(f"[MAIN] Lỗi trang {page_number}: {e}")
-                context.close()
+                begin = True
+            finally:
+                close_browser_context(context)
                 begin = True
 
 def main():

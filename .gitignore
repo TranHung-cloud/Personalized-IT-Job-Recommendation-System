@@ -96,3 +96,5 @@ graphify-out/
 graph.html
 
 launch.http
+profiles/
+.superpowers/

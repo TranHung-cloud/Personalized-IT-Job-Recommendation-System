@@ -12,6 +12,7 @@ import hashlib
 
 from crawl.browser_interact import (
     create_browser_context,
+    close_browser_context,
     wait_and_scroll
 )
 from crawl.proxy_manager import (
@@ -973,7 +974,7 @@ def _main():
     with sync_playwright() as p:
         proxy = None
         if PROXY_MODE == MODE.PROXY:
-            proxy = get_working_proxy_forever(ITVIEC_URL)
+            proxy = get_working_proxy_forever(TOPCV_URL)
             print(f"[MAIN] Đang sử dụng proxy: {proxy}")
         context = create_browser_context(p, proxy)
         try:
@@ -1012,7 +1013,7 @@ def _main():
                             except Exception:
                                 pass
                             try:
-                                context.close()
+                                close_browser_context(context)
                             except Exception:
                                 pass
                             if PROXY_MODE == MODE.PROXY:
@@ -1024,7 +1025,7 @@ def _main():
                 if not succeeded:
                     set_source_status(source["src_id"], SOURCE_STATUS_ERROR)
         finally:
-            context.close()
+            close_browser_context(context)
     print(f"[MAIN] Hoàn tất crawl {total_job} job trong {time.time() - start_time:.2f} giây")
 
 
