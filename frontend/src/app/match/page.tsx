@@ -15,6 +15,16 @@ type UndoRecord = { job: MatchingView; action: MatchAction };
 
 const PREFETCH_THRESHOLD = 5;
 
+const MISSING_PROFILE_FIELD_LABELS: Record<string, string> = {
+  skills: "Kỹ năng",
+  degrees: "Bằng cấp",
+  workExperiences: "Kinh nghiệm làm việc",
+  positions: "Vị trí mong muốn",
+  location: "Địa điểm",
+  workMode: "Hình thức làm việc",
+  expectedSalary: "Mức lương mong muốn",
+};
+
 function mergeMissingProfileFields(current: string[], incoming: string[]) {
   return [...new Set([...current, ...incoming])];
 }
@@ -441,7 +451,9 @@ export default function MatchPage() {
             <span className="font-semibold">
               Bổ sung hồ sơ để gợi ý chính xác hơn:{" "}
             </span>
-            {missingProfileFields.join(", ")}
+            {missingProfileFields
+              .map((field) => MISSING_PROFILE_FIELD_LABELS[field] ?? field)
+              .join(", ")}
             <Link
               href="/profile"
               className="ml-2 font-semibold underline underline-offset-2"
