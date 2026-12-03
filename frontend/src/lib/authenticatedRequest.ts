@@ -6,7 +6,7 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").rep
 
 export async function authenticatedRequest<T>(
   path: string,
-  token: string,
+  _sessionMarker: string,
   options: AuthenticatedRequestOptions = {},
 ): Promise<T> {
   const { fallbackMessage = "Không thể tải dữ liệu. Vui lòng thử lại.", ...init } = options;
@@ -14,10 +14,8 @@ export async function authenticatedRequest<T>(
   try {
     response = await fetch(`${API_URL}${path}`, {
       ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(init.headers ?? {}),
-      },
+      credentials: "include",
+      headers: { ...(init.headers ?? {}) },
     });
   } catch {
     throw new Error("Không thể kết nối máy chủ. Vui lòng thử lại sau.");

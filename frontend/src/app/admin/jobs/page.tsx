@@ -85,7 +85,7 @@ export default function AdminJobsPage() {
 
   // Load sites for filter
   useEffect(() => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     authenticatedRequest<SiteOption[]>("/api/sites", token)
@@ -108,7 +108,7 @@ export default function AdminJobsPage() {
       currentCrawledFrom: string,
       currentCrawledTo: string,
     ) => {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         router.replace("/login");
         return;
@@ -148,6 +148,7 @@ export default function AdminJobsPage() {
         setTotalElements(data.totalElements || 0);
       } catch (cause) {
         if (cause instanceof Error && cause.message === "SESSION_EXPIRED") {
+          window.localStorage.removeItem("isAuthenticated");
           window.localStorage.removeItem("accessToken");
           window.localStorage.removeItem("accountRole");
           window.localStorage.removeItem("accountEmail");

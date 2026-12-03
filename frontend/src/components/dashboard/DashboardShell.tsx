@@ -80,7 +80,7 @@ export function DashboardShell({
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
       const role = window.localStorage.getItem("accountRole")?.toUpperCase();
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       const correctRole =
         variant === "admin" ? role === "ADMIN" : role === "USER";
 
@@ -105,7 +105,7 @@ export function DashboardShell({
       return;
     }
 
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     let cancelled = false;
@@ -121,6 +121,7 @@ export function DashboardShell({
       .catch((cause: unknown) => {
         if (cancelled) return;
         if (cause instanceof Error && cause.message === "SESSION_EXPIRED") {
+          window.localStorage.removeItem("isAuthenticated");
           window.localStorage.removeItem("accessToken");
           window.localStorage.removeItem("accountRole");
           window.localStorage.removeItem("accountEmail");
@@ -138,10 +139,15 @@ export function DashboardShell({
   }, [hasProfile, router, sessionReady, variant]);
 
   function logout() {
+    window.localStorage.removeItem("isAuthenticated");
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("accountRole");
     window.localStorage.removeItem("accountEmail");
     window.sessionStorage.removeItem("profileOnboardingSkipped");
+    void fetch(
+      `${(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "")}/api/accounts/logout`,
+      { method: "POST", credentials: "include" },
+    ).catch(() => undefined);
     router.replace("/login");
   }
 

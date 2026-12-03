@@ -115,7 +115,7 @@ export function AdminJobDetailModal({
   useEffect(() => {
     if (!jobId) return;
 
-    const token = window.localStorage.getItem("accessToken") ?? "";
+    const token = window.localStorage.getItem("isAuthenticated") ?? "";
     if (!token) return;
 
     setLoadingDetail(true);

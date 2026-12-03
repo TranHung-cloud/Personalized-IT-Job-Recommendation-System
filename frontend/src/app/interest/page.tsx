@@ -45,6 +45,7 @@ export default function InterestPage() {
   const detailRequestId = useRef(0);
 
   const endSession = useCallback(() => {
+    window.localStorage.removeItem("isAuthenticated");
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("accountRole");
     window.localStorage.removeItem("accountEmail");
@@ -53,7 +54,7 @@ export default function InterestPage() {
 
   const loadJobs = useCallback(
     async (page = 0, keyword = "") => {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
 
       if (!token) {
         endSession();
@@ -91,7 +92,7 @@ export default function InterestPage() {
   const loadJobDetail = useCallback(
     async (jobId: string) => {
       const requestId = ++detailRequestId.current;
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
 
       if (!token) {
         endSession();
@@ -151,7 +152,7 @@ export default function InterestPage() {
 
   const handleRemove = useCallback(
     async (jobId: string) => {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
 
       if (!token || removingJobId) return;
 

@@ -28,7 +28,7 @@ export function CompanyLogo({
       }
 
       try {
-        const token = localStorage.getItem("accessToken");
+        const token = localStorage.getItem("isAuthenticated");
         if (!token) return;
 
         const url = await getCompanyLogo(token, companyId);

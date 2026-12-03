@@ -45,7 +45,7 @@ export function AdminBanAccountModal({
 
   async function handleConfirmBan() {
     if (!account) return;
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     setBanning(true);

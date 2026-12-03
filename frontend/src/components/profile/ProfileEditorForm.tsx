@@ -100,7 +100,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
     let cancelled = false;
 
     async function loadOptions() {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         if (!cancelled) {
           setOptionsLoading(false);
@@ -176,7 +176,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
       return;
     }
 
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       setOptionsError("Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục.");
       return;

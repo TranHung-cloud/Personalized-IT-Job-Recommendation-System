@@ -2,11 +2,14 @@ package com.itjobrecommendation.backend.controller;
 
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +36,12 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class AccountController {
+    @Value("${app.auth.cookie-secure:true}")
+    private boolean secureAuthCookie;
+
+    @Value("${app.auth.cookie-same-site:Lax}")
+    private String authCookieSameSite;
+
     private final AccountService accountService;
     private final PasswordResetService passwordResetService;
 
@@ -65,7 +74,18 @@ public class AccountController {
 
     @PostMapping("/accounts/login")
     public ResponseEntity<AccountLoginResponseDTO> login(@Valid @RequestBody AccountLoginDTO request) {
-        return ResponseEntity.ok(accountService.login(request));
+        AccountService.LoginResult result = accountService.login(request);
+        ResponseCookie cookie = authCookie(result.accessToken(), result.response().getExpiresIn());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(result.response());
+    }
+
+    @PostMapping("/accounts/logout")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookie("", 0).toString())
+                .build();
     }
 
     @PostMapping("/accounts/password-reset/request")
@@ -78,5 +98,15 @@ public class AccountController {
     public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
         passwordResetService.confirmReset(request.token(), request.newPassword());
         return ResponseEntity.noContent().build();
+    }
+
+    private ResponseCookie authCookie(String token, long maxAgeSeconds) {
+        return ResponseCookie.from("AUTH_TOKEN", token)
+                .httpOnly(true)
+                .secure(secureAuthCookie)
+                .sameSite(authCookieSameSite)
+                .path("/")
+                .maxAge(maxAgeSeconds)
+                .build();
     }
 }

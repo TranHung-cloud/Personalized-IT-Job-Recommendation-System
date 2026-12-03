@@ -81,7 +81,7 @@ export default function AdminAccountsPage() {
 
   // Load roles for filter dropdown
   useEffect(() => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     authenticatedRequest<RoleOption[]>("/api/roles", token)
@@ -98,7 +98,7 @@ export default function AdminAccountsPage() {
   // Load accounts list
   const loadAccounts = useCallback(
     async (currentPage: number, search: string, currentRoleId: string) => {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         router.replace("/login");
         return;
@@ -132,6 +132,7 @@ export default function AdminAccountsPage() {
         setTotalElements(data.totalElements || 0);
       } catch (cause) {
         if (cause instanceof Error && cause.message === "SESSION_EXPIRED") {
+          window.localStorage.removeItem("isAuthenticated");
           window.localStorage.removeItem("accessToken");
           window.localStorage.removeItem("accountRole");
           window.localStorage.removeItem("accountEmail");

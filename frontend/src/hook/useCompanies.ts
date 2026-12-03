@@ -5,12 +5,12 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").rep
 
 export function useCompanies() {
   const searchCompanies = useCallback(async (keyword: string, signal: AbortSignal) => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return [] as CompanySuggestion[];
 
     const query = new URLSearchParams({ keyword });
     const response = await fetch(`${API_URL}/api/companies/search?${query.toString()}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
       signal,
     });
     if (!response.ok) throw new Error("Company search failed");
@@ -22,7 +22,7 @@ export function useCompanies() {
       let response: Response;
       try {
         response = await fetch(`${API_URL}/api/companies/${companyId}/logo`, {
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: "include",
         });
       } catch {
         throw new Error("Không thể kết nối máy chủ để tải logo công ty.");

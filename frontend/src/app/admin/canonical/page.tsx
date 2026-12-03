@@ -71,7 +71,7 @@ export default function AdminCanonicalPage() {
 
   const loadItems = useCallback(
     async (type: CanonicalKind, currentPage: number, search: string) => {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         router.replace("/login");
         return;
@@ -102,6 +102,7 @@ export default function AdminCanonicalPage() {
         setTotalElements(data.totalElements || 0);
       } catch (cause) {
         if (cause instanceof Error && cause.message === "SESSION_EXPIRED") {
+          window.localStorage.removeItem("isAuthenticated");
           window.localStorage.removeItem("accessToken");
           window.localStorage.removeItem("accountRole");
           window.localStorage.removeItem("accountEmail");

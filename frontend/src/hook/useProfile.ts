@@ -86,7 +86,7 @@ export function useProfile() {
     let response: Response;
     try {
       response = await fetch(`${API_URL}/api/profiles/degrees/${degreeId}/image`, {
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "include",
       });
     } catch {
       throw new Error("Không thể kết nối máy chủ để tải ảnh bằng cấp.");

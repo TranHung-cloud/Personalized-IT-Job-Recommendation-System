@@ -99,7 +99,7 @@ public class AccountService {
     }
 
     @Transactional(readOnly = true)
-    public AccountLoginResponseDTO login(AccountLoginDTO dto) {
+    public LoginResult login(AccountLoginDTO dto) {
         Account account = accountRepository.findByEmailIgnoreCaseAndDeletedAtIsNull(dto.getEmail())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                         "Email hoặc mật khẩu không chính xác"));
@@ -113,15 +113,16 @@ public class AccountService {
         }
 
         String token = jwtService.generateToken(account);
-        return AccountLoginResponseDTO.builder()
-                .accessToken(token)
-                .tokenType("Bearer")
+        AccountLoginResponseDTO response = AccountLoginResponseDTO.builder()
                 .expiresIn(jwtService.getExpirationSeconds())
                 .id(account.getId())
                 .email(account.getEmail())
                 .role(account.getRole() != null ? account.getRole().getName() : null)
                 .build();
+        return new LoginResult(response, token);
     }
+
+    public record LoginResult(AccountLoginResponseDTO response, String accessToken) {}
 
     @Transactional(readOnly = true)
     public Page<AccountViewDTO> getAccounts(UUID roleId, String search, Pageable pageable) {

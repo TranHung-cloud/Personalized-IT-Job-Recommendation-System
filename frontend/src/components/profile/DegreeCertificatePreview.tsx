@@ -44,7 +44,7 @@ export function DegreeCertificatePreview({ degreeId, file, alt }: Props) {
 
     if (!degreeId) return () => { cancelled = true; };
 
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       void Promise.resolve().then(() => {
         if (!cancelled) setPreview({ key: degreeId, status: "error" });

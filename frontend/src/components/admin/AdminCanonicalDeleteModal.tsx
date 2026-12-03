@@ -45,7 +45,7 @@ export function AdminCanonicalDeleteModal({
 
   async function handleDelete() {
     if (!item) return;
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     setDeleting(true);

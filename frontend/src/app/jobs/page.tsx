@@ -192,6 +192,7 @@ export default function JobsPage() {
   const detailRequestId = useRef(0);
 
   const endSession = useCallback(() => {
+    window.localStorage.removeItem("isAuthenticated");
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("accountRole");
     window.localStorage.removeItem("accountEmail");
@@ -199,7 +200,7 @@ export default function JobsPage() {
   }, [router]);
 
   useEffect(() => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       endSession();
       return;
@@ -242,7 +243,7 @@ export default function JobsPage() {
   }, [search]);
 
   useEffect(() => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       endSession();
       return;
@@ -285,7 +286,7 @@ export default function JobsPage() {
   const loadJobDetail = useCallback(
     async (jobId: string) => {
       const requestId = ++detailRequestId.current;
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         endSession();
         return;

@@ -18,6 +18,7 @@ async function request<T>(path: string, body: unknown): Promise<T> {
   try {
     response = await fetch(`${API_URL}/api/accounts/${path}`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
@@ -67,7 +68,8 @@ export function useAuth() {
     async (data: LoginRequest) => {
       const result = await run(() => request<LoginResponse>("login", data));
       window.sessionStorage.removeItem("profileOnboardingSkipped");
-      window.localStorage.setItem("accessToken", result.accessToken);
+      window.localStorage.removeItem("accessToken");
+      window.localStorage.setItem("isAuthenticated", "1");
       window.localStorage.setItem("accountRole", result.role ?? "");
       window.localStorage.setItem("accountEmail", result.email);
       return result;

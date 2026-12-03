@@ -382,7 +382,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token) {
         setOptionsLoading(false);
         setOptionsError(
@@ -446,7 +446,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
       )
     )
       return;
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       setOptionsError(
         "Phiên đăng nhập đã hết hạn. Đăng nhập lại để tạo hồ sơ.",

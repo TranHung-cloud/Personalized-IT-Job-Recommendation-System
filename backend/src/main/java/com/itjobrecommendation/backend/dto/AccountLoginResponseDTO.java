@@ -14,9 +14,6 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AccountLoginResponseDTO {
-    private String accessToken;
-    @Builder.Default
-    private String tokenType = "Bearer";
     private long expiresIn;
     private UUID id;
     private String email;

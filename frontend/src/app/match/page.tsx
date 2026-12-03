@@ -72,6 +72,7 @@ export default function MatchPage() {
   const detailRequestId = useRef(0);
 
   const endSession = useCallback(() => {
+    window.localStorage.removeItem("isAuthenticated");
     window.localStorage.removeItem("accessToken");
     window.localStorage.removeItem("accountRole");
     window.localStorage.removeItem("accountEmail");
@@ -81,7 +82,7 @@ export default function MatchPage() {
   const loadJobDetail = useCallback(
     async (jobId: string) => {
       const requestId = ++detailRequestId.current;
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
 
       if (!token) {
         endSession();
@@ -154,7 +155,7 @@ export default function MatchPage() {
     prefetchAttempted.current = false;
     prefetchFailed.current = false;
     failedPrefetchExclusions.current = null;
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) {
       endSession();
       return;
@@ -210,7 +211,7 @@ export default function MatchPage() {
       const excludeJobIds = retry
         ? failedPrefetchExclusions.current
         : unhandledMatches.map((match) => match.jobId);
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (!token || !excludeJobIds?.length) return;
 
       prefetchInFlight.current = true;
@@ -269,7 +270,7 @@ export default function MatchPage() {
   const handleDecision = useCallback(
     async (action: MatchAction) => {
       const activeMatch = matches[0];
-      const token = window.localStorage.getItem("accessToken");
+      const token = window.localStorage.getItem("isAuthenticated");
       if (
         !activeMatch ||
         !token ||
@@ -318,7 +319,7 @@ export default function MatchPage() {
   }, []);
 
   const handleUndo = useCallback(async () => {
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (
       !undoRecord ||
       !token ||

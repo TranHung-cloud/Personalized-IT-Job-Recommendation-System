@@ -73,7 +73,7 @@ export function AdminCanonicalCreateModal({
       return;
     }
 
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     setCheckingDuplicate(true);
@@ -106,7 +106,7 @@ export function AdminCanonicalCreateModal({
 
   async function handleCreate() {
     if (!canSave) return;
-    const token = window.localStorage.getItem("accessToken");
+    const token = window.localStorage.getItem("isAuthenticated");
     if (!token) return;
 
     setSaving(true);

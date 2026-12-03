@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LegacyTokenCleanup } from "@/components/auth/LegacyTokenCleanup";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -15,6 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className="h-full antialiased">
       <body className="min-h-full flex flex-col">
+        <LegacyTokenCleanup />
         {children}
         <Toaster />
       </body>
