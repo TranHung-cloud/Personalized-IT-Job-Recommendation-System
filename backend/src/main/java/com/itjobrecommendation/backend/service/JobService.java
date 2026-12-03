@@ -96,8 +96,14 @@ public class JobService {
     }
 
     @Transactional(readOnly = true)
-    public Page<JobAdminViewDTO> getAdminPage(Pageable pageable, String search, UUID siteId) {
-        Page<Job> jobs = jobRepository.findAll(JobSpecifications.admin(siteId, search), pageable);
+    public Page<JobAdminViewDTO> getAdminPage(
+            Pageable pageable,
+            String search,
+            UUID siteId,
+            LocalDate crawledFrom,
+            LocalDate crawledTo) {
+        Page<Job> jobs = jobRepository.findAll(
+                JobSpecifications.admin(siteId, search, crawledFrom, crawledTo), pageable);
         List<UUID> jobIds = jobs.getContent().stream().map(Job::getId).toList();
         Map<UUID, List<String>> locations = getLocationsByJobId(jobs.getContent());
         Map<UUID, List<String>> skills = getSkillsByJobId(jobs.getContent());

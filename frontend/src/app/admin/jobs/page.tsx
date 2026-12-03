@@ -47,6 +47,8 @@ export default function AdminJobsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [siteId, setSiteId] = useState("");
+  const [crawledFrom, setCrawledFrom] = useState("");
+  const [crawledTo, setCrawledTo] = useState("");
   const [sites, setSites] = useState<SiteOption[]>([]);
 
   // Pagination & Data State
@@ -60,6 +62,17 @@ export default function AdminJobsPage() {
 
   // Detail Modal State
   const [selectedJob, setSelectedJob] = useState<JobAdminView | null>(null);
+  const invalidDateRange = Boolean(
+    crawledFrom && crawledTo && crawledFrom > crawledTo,
+  );
+  const localToday = new Date();
+  localToday.setMinutes(
+    localToday.getMinutes() - localToday.getTimezoneOffset(),
+  );
+  const today = localToday.toISOString().slice(0, 10);
+  const visibleError = invalidDateRange
+    ? "Ngày bắt đầu không được sau ngày kết thúc."
+    : error;
 
   // Debounce search input
   useEffect(() => {
@@ -88,7 +101,13 @@ export default function AdminJobsPage() {
 
   // Load jobs list
   const loadJobs = useCallback(
-    async (currentPage: number, search: string, currentSiteId: string) => {
+    async (
+      currentPage: number,
+      search: string,
+      currentSiteId: string,
+      currentCrawledFrom: string,
+      currentCrawledTo: string,
+    ) => {
       const token = window.localStorage.getItem("accessToken");
       if (!token) {
         router.replace("/login");
@@ -110,6 +129,12 @@ export default function AdminJobsPage() {
         }
         if (currentSiteId) {
           params.set("siteId", currentSiteId);
+        }
+        if (currentCrawledFrom) {
+          params.set("crawledFrom", currentCrawledFrom);
+        }
+        if (currentCrawledTo) {
+          params.set("crawledTo", currentCrawledTo);
         }
 
         const data = await authenticatedRequest<PageResponse<JobAdminView>>(
@@ -142,8 +167,22 @@ export default function AdminJobsPage() {
   );
 
   useEffect(() => {
-    void loadJobs(page, debouncedSearch, siteId);
-  }, [page, debouncedSearch, siteId, loadJobs]);
+    if (invalidDateRange) {
+      return;
+    }
+    const requestId = window.setTimeout(() => {
+      void loadJobs(page, debouncedSearch, siteId, crawledFrom, crawledTo);
+    }, 0);
+    return () => window.clearTimeout(requestId);
+  }, [
+    page,
+    debouncedSearch,
+    siteId,
+    crawledFrom,
+    crawledTo,
+    invalidDateRange,
+    loadJobs,
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -160,8 +199,8 @@ export default function AdminJobsPage() {
           </div>
 
           {/* Filter Bar */}
-          <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-lg">
+          <div className="mt-5 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+            <div className="relative w-full max-w-lg">
               <span className="sr-only">Tìm kiếm việc làm</span>
               <Search
                 size={16}
@@ -175,34 +214,77 @@ export default function AdminJobsPage() {
               />
             </div>
 
-            {sites.length > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B] shrink-0">
-                  Nguồn:
-                </span>
-                <Select
-                  options={sites}
-                  selectedId={siteId}
-                  onChange={(id) => {
-                    setSiteId(id);
-                    setPage(0);
-                  }}
-                  placeholder="Tất cả nguồn"
-                  emptyMessage="Không có nguồn nào."
-                  clearLabel="Tất cả nguồn"
-                  ariaLabel="Lọc theo nguồn tuyển dụng"
-                  triggerClassName="min-w-[170px]"
-                />
+            <div className="flex flex-wrap items-end gap-3">
+              {sites.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-[#64748B]">
+                    Nguồn
+                  </span>
+                  <Select
+                    options={sites}
+                    selectedId={siteId}
+                    onChange={(id) => {
+                      setSiteId(id);
+                      setPage(0);
+                    }}
+                    placeholder="Tất cả nguồn"
+                    emptyMessage="Không có nguồn nào."
+                    clearLabel="Tất cả nguồn"
+                    ariaLabel="Lọc theo nguồn tuyển dụng"
+                    triggerClassName="min-w-[170px]"
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    className="text-xs font-semibold text-[#64748B]"
+                    htmlFor="admin-jobs-crawled-from"
+                  >
+                    Ngày thu thập từ
+                  </label>
+                  <input
+                    id="admin-jobs-crawled-from"
+                    type="date"
+                    value={crawledFrom}
+                    max={crawledTo || today}
+                    onChange={(event) => {
+                      setCrawledFrom(event.target.value);
+                      setPage(0);
+                    }}
+                    className="h-11 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/10"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    className="text-xs font-semibold text-[#64748B]"
+                    htmlFor="admin-jobs-crawled-to"
+                  >
+                    Đến ngày
+                  </label>
+                  <input
+                    id="admin-jobs-crawled-to"
+                    type="date"
+                    value={crawledTo}
+                    min={crawledFrom || undefined}
+                    max={today}
+                    onChange={(event) => {
+                      setCrawledTo(event.target.value);
+                      setPage(0);
+                    }}
+                    className="h-11 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/10"
+                  />
+                </div>
               </div>
-            )}
+            </div>
           </div>
         </div>
 
         {/* Error Alert */}
-        {error && (
+        {visibleError && (
           <div className="m-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             <AlertCircle size={18} className="shrink-0" />
-            <p className="font-medium">{error}</p>
+            <p className="font-medium">{visibleError}</p>
           </div>
         )}
 
@@ -229,7 +311,16 @@ export default function AdminJobsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E2E8F0]">
-              {loading ? (
+              {invalidDateRange ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="py-16 text-center text-sm text-[#64748B]"
+                  >
+                    Hãy chọn khoảng ngày hợp lệ để lọc việc làm.
+                  </td>
+                </tr>
+              ) : loading ? (
                 <tr>
                   <td colSpan={5} className="py-16 text-center text-[#64748B]">
                     <div className="flex flex-col items-center justify-center gap-2.5">

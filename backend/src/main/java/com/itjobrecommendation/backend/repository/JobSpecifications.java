@@ -1,6 +1,9 @@
 package com.itjobrecommendation.backend.repository;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -13,18 +16,44 @@ import com.itjobrecommendation.backend.entity.JobSkill;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 
 public final class JobSpecifications {
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private JobSpecifications() {
     }
 
-    public static Specification<Job> admin(UUID siteId, String search) {
-        return search(search).and((root, query, builder) -> siteId == null
-                ? builder.conjunction()
-                : builder.equal(root.get("source").get("site").get("id"), siteId));
+    public static Specification<Job> admin(
+            UUID siteId,
+            String search,
+            LocalDate crawledFrom,
+            LocalDate crawledTo) {
+        return search(search)
+                .and((root, query, builder) -> siteId == null
+                        ? builder.conjunction()
+                        : builder.equal(root.get("source").get("site").get("id"), siteId))
+                .and((root, query, builder) -> {
+                    if (crawledFrom == null && crawledTo == null) {
+                        return builder.conjunction();
+                    }
+
+                    Path<OffsetDateTime> crawledAt = root.get("source").get("crawledAt");
+                    List<Predicate> datePredicates = new ArrayList<>();
+                    if (crawledFrom != null) {
+                        OffsetDateTime from = crawledFrom.atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
+                        datePredicates.add(builder.greaterThanOrEqualTo(crawledAt, from));
+                    }
+                    if (crawledTo != null) {
+                        OffsetDateTime toExclusive = crawledTo.plusDays(1)
+                                .atStartOfDay(VIETNAM_ZONE).toOffsetDateTime();
+                        datePredicates.add(builder.lessThan(crawledAt, toExclusive));
+                    }
+                    return builder.and(datePredicates.toArray(Predicate[]::new));
+                });
     }
 
     public static Specification<Job> user(
