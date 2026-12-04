@@ -8,6 +8,7 @@ import { ToastNotice } from "@/components/ui/toast-notice";
 import { useProfile } from "@/hook/useProfile";
 import {
   ArrowLeftRight,
+  BarChart3,
   Bookmark,
   BriefcaseBusiness,
   LayoutDashboard,
@@ -46,6 +47,7 @@ const navigation: Record<DashboardVariant, NavigationItem[]> = {
   ],
   admin: [
     { label: "Tổng quan", href: "/admin/dashboard", icon: LayoutDashboard },
+    { label: "Phân tích thị trường", href: "/admin/market-analytics", icon: BarChart3 },
     { label: "Quản lý việc làm", href: "/admin/jobs", icon: BriefcaseBusiness },
     {
       label: "Đối soát dữ liệu",
