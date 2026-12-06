@@ -35,6 +35,9 @@ function profileToFormData(profile: ProfileOnboardingRequest) {
   profile.workExperiences.forEach((experience, index) => {
     const prefix = `workExperiences[${index}]`;
     appendValue(`${prefix}.companyName`, experience.companyName);
+    appendValue(`${prefix}.companyId`, experience.companyId);
+    appendValue(`${prefix}.companySelectionToken`, experience.companySelectionToken);
+    appendValue(`${prefix}.taxCode`, experience.taxCode);
     appendValue(`${prefix}.posId`, experience.posId);
     appendValue(`${prefix}.startAt`, experience.startAt);
     appendValue(`${prefix}.endAt`, experience.endAt);

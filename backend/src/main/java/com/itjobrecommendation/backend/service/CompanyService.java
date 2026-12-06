@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import com.itjobrecommendation.backend.dto.CompanySuggestionDTO;
@@ -36,6 +38,8 @@ public class CompanyService {
     private static final int GLOBAL_EXTERNAL_REQUEST_LIMIT = 120;
 
     private final CompanyRepository companyRepository;
+    private final CompanySelectionTokenService selectionTokens;
+    private final BizNextClient bizNextClient;
     private final RestClient restClient = createRestClient();
     private final Map<String, RateWindow> clientRateWindows = new ConcurrentHashMap<>();
     private RateWindow globalRateWindow = new RateWindow(Instant.now().toEpochMilli(), 0);
@@ -47,7 +51,7 @@ public class CompanyService {
         return RestClient.builder().requestFactory(requestFactory).build();
     }
 
-    public List<CompanySuggestionDTO> searchCompanies(String keyword, String clientKey) {
+    public List<CompanySuggestionDTO> searchCompanies(String keyword, String clientKey, UUID accountId) {
         String searchName = keyword == null ? "" : keyword.trim();
         String normalizedSearch = CompanyNameNormalizer.normalize(searchName);
         if (normalizedSearch.isBlank())
@@ -65,7 +69,19 @@ public class CompanyService {
         }
 
         List<ClearbitSuggestion> externalResults = fetchClearbit(searchName);
-        return rankAndMerge(searchName, normalizedSearch, externalResults);
+        return rankAndMerge(searchName, normalizedSearch, externalResults, accountId);
+    }
+
+    public CompanySuggestionDTO lookupTaxCode(String taxCode, String clientKey, UUID accountId) {
+        BizNextClient.normalizeTaxCode(taxCode);
+        long now = Instant.now().toEpochMilli();
+        if (!consumeClientRequest(clientKey, now) || !consumeGlobalRequest(now)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã tra cứu quá nhiều lần. Vui lòng thử lại sau một phút.");
+        }
+        // Always query BizNext in this fallback branch. Creating Company waits for profile submission.
+        var result = bizNextClient.lookup(taxCode);
+        return new CompanySuggestionDTO(null, result.name(), null, result.taxCode(),
+                selectionTokens.issue(accountId, "BIZNEXT", result.name(), result.taxCode(), null));
     }
 
     private List<ClearbitSuggestion> fetchClearbit(String keyword) {
@@ -89,19 +105,17 @@ public class CompanyService {
     private List<CompanySuggestionDTO> rankAndMerge(
             String originalQuery,
             String normalizedQuery,
-            List<ClearbitSuggestion> clearbitResults) {
+            List<ClearbitSuggestion> clearbitResults, UUID accountId) {
         Map<String, RankedSuggestion> merged = new LinkedHashMap<>();
 
         for (ClearbitSuggestion suggestion : clearbitResults) {
-            if (suggestion.name() == null || suggestion.name().isBlank())
+            if (suggestion.name() == null || suggestion.name().isBlank() || suggestion.name().trim().length() > 255
+                    || suggestion.domain() == null || !suggestion.domain().matches("(?i)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,63}")
+                    || suggestion.domain().length() > 253)
                 continue;
-            Company match = findDatabaseMatch(suggestion.name());
-            CompanySuggestionDTO dto = match == null
-                    ? new CompanySuggestionDTO(null, suggestion.name().trim(), suggestion.domain())
-                    : toSuggestion(match, suggestion.domain());
-            String key = match == null
-                    ? normalizedKey(suggestion.domain(), suggestion.name())
-                    : "db:" + match.getId();
+            CompanySuggestionDTO dto = new CompanySuggestionDTO(null, suggestion.name().trim(), suggestion.domain(), null,
+                    selectionTokens.issue(accountId, "CLEARBIT", suggestion.name().trim(), null, suggestion.domain()));
+            String key = normalizedKey(suggestion.domain(), suggestion.name());
             merged.putIfAbsent(key, new RankedSuggestion(dto, similarity(normalizedQuery,
                     CompanyNameNormalizer.normalize(dto.getName()))));
         }
@@ -117,21 +131,6 @@ public class CompanyService {
                 .limit(5)
                 .map(RankedSuggestion::suggestion)
                 .toList();
-    }
-
-    private Company findDatabaseMatch(String candidateName) {
-        String normalizedCandidate = CompanyNameNormalizer.normalize(candidateName);
-        var exact = companyRepository.findFirstByNormalizedName(normalizedCandidate);
-        if (exact.isPresent())
-            return exact.get();
-
-        return companyRepository.findTop20ByNameContainingIgnoreCaseOrderByNameAsc(candidateName).stream()
-                .map(company -> new RankedCompany(company, similarity(normalizedCandidate,
-                        CompanyNameNormalizer.normalize(company.getName()))))
-                .filter(candidate -> candidate.score() >= 0.82)
-                .max(Comparator.comparingDouble(RankedCompany::score))
-                .map(RankedCompany::company)
-                .orElse(null);
     }
 
     private List<CompanySuggestionDTO> findLocalCandidates(String originalQuery, String normalizedQuery) {
@@ -210,11 +209,12 @@ public class CompanyService {
     private String normalizedKey(String domain, String name) {
         return domain == null || domain.isBlank()
                 ? "name:" + CompanyNameNormalizer.normalize(name)
-                : "domain:" + domain.toLowerCase(Locale.ROOT);
+                : "domain:" + domain.toLowerCase(Locale.ROOT) + ":" + name.trim().toLowerCase(Locale.ROOT);
     }
 
     private CompanySuggestionDTO toSuggestion(Company company, String domain) {
-        return new CompanySuggestionDTO(company.getId(), company.getName(), domain);
+        return new CompanySuggestionDTO(company.getId(), company.getName(), domain == null ? company.getDomain() : domain,
+                company.getTaxCode(), null);
     }
 
     private record ClearbitSuggestion(String name, String domain, String logo) {
@@ -224,9 +224,6 @@ public class CompanyService {
     }
 
     private record RankedSuggestion(CompanySuggestionDTO suggestion, double score) {
-    }
-
-    private record RankedCompany(Company company, double score) {
     }
 
     @Transactional

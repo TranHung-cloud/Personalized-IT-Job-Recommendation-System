@@ -21,6 +21,11 @@ public class WorkExperienceCreateDTO {
     @NotBlank(message = "Công ty không được để trống")
     @Size(max = 255, message = "Tên công ty không được vượt quá 255 ký tự")
     private String companyName;
+    private UUID companyId;
+    @Size(max = 8192)
+    private String companySelectionToken;
+    @Size(max = 14)
+    private String taxCode;
     @NotNull(message = "Vị trí công việc không được để trống")
     private UUID posId;
     private UUID pfId;

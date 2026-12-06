@@ -16,4 +16,5 @@ public class WorkExperienceViewDTO {
     private OptionViewDTO position;
     private LocalDate startAt;
     private LocalDate endAt;
+    private String taxCode;
 }

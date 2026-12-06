@@ -10,7 +10,6 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useCompanies } from "@/hook/useCompanies";
 import { useProfile } from "@/hook/useProfile";
 import { ToastNotice } from "@/components/ui/toast-notice";
 import { SearchableSelect } from "@/components/ui/searchableSelect";
@@ -22,7 +21,7 @@ import type {
   ProfileOption,
   WorkExperienceInput,
 } from "@/type/profile";
-import type { CompanySuggestion } from "@/type/company";
+import { CompanyPicker } from "@/components/profile/CompanyPicker";
 import { formatCurrency, parseCurrency } from "@/lib/formatCurrency";
 
 type Props = {
@@ -211,139 +210,6 @@ export function PositionPicker({
   );
 }
 
-export function CompanyPicker({
-  selectedName,
-  onSelect,
-  hasError,
-}: {
-  selectedName: string;
-  onSelect: (name: string) => void;
-  hasError: boolean;
-}) {
-  const inputId = useId();
-  const listId = useId();
-  const errorId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const { searchCompanies } = useCompanies();
-  const [query, setQuery] = useState(selectedName);
-  const [isOpen, setIsOpen] = useState(false);
-  const [suggestions, setSuggestions] = useState<CompanySuggestion[]>([]);
-  const { placement, maxHeight } = useDropdownPlacement(
-    isOpen && suggestions.length > 0,
-    inputRef,
-    suggestions.length,
-  );
-
-  useEffect(() => {
-    const keyword = query.trim();
-    if (!isOpen || !keyword) return;
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => {
-      void searchCompanies(keyword, controller.signal)
-        .then(setSuggestions)
-        .catch(() => {
-          if (!controller.signal.aborted) setSuggestions([]);
-        });
-    }, 300);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-      controller.abort();
-    };
-  }, [isOpen, query, searchCompanies]);
-
-  function selectCompany(company: CompanySuggestion) {
-    onSelect(company.name);
-    setQuery(company.name);
-    setSuggestions([]);
-    setIsOpen(false);
-  }
-
-  return (
-    <div className={labelClass}>
-      <label htmlFor={inputId}>Công ty</label>
-      <div
-        className="relative mt-1.5"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget))
-            setIsOpen(false);
-        }}
-      >
-        <input
-          ref={inputRef}
-          id={inputId}
-          type="search"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={isOpen && suggestions.length > 0}
-          aria-controls={listId}
-          aria-invalid={hasError}
-          aria-describedby={hasError ? errorId : undefined}
-          autoComplete="off"
-          required
-          maxLength={255}
-          value={query}
-          onFocus={() => setIsOpen(true)}
-          onChange={(event) => {
-            const value = event.target.value;
-            setQuery(value);
-            setSuggestions([]);
-            setIsOpen(true);
-            onSelect("");
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setIsOpen(false);
-            if (event.key === "Enter" && suggestions[0]) {
-              event.preventDefault();
-              selectCompany(suggestions[0]);
-            }
-          }}
-          placeholder="Tìm công ty…"
-          className={`${fieldClass} ${hasError ? "border-red-500 focus:border-red-500 focus:ring-red-100" : ""}`}
-        />
-        {isOpen && suggestions.length > 0 && (
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label="Công ty gợi ý"
-            style={{ maxHeight: `${maxHeight}px` }}
-            className={`absolute inset-x-0 z-30 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white p-1.5 shadow-lg ${placement === "above" ? "bottom-full mb-1" : "top-full mt-1"}`}
-          >
-            {suggestions.map((company, index) => (
-              <li
-                key={`${company.id ?? company.domain ?? company.name}-${index}`}
-                role="presentation"
-              >
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={company.name === selectedName}
-                  title={company.name}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => selectCompany(company)}
-                  className="block min-h-10 w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-lg px-3 text-left text-sm text-[#334155] hover:bg-blue-50 hover:text-[#1D4ED8] focus-visible:bg-blue-50 focus-visible:outline-none"
-                >
-                  {company.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {hasError && (
-        <p
-          id={errorId}
-          role="alert"
-          className="mt-1 text-xs font-normal text-red-600"
-        >
-          Chọn công ty trong danh sách.
-        </p>
-      )}
-    </div>
-  );
-}
-
 export const fieldClass =
   "mt-1.5 h-11 w-full min-w-0 max-w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] outline-none transition focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100";
 export const labelClass = "block min-w-0 text-sm font-medium text-[#334155]";
@@ -442,7 +308,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
     setExperienceValidationAttempted(true);
     if (
       workExperiences.some(
-        (experience) => !experience.companyName || !experience.posId,
+        (experience) => !experience.companyName || (!experience.companyId && !experience.companySelectionToken) || !experience.posId,
       )
     )
       return;
@@ -615,6 +481,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                       setWorkExperiences((items) => [
                         ...items,
                         {
+                          clientKey: crypto.randomUUID(),
                           companyName: "",
                           posId: "",
                           startAt: "",
@@ -630,7 +497,7 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                 </div>
                 {workExperiences.map((experience, index) => (
                   <fieldset
-                    key={`experience-${index}`}
+                    key={experience.clientKey ?? `experience-${index}`}
                     className="relative grid min-w-0 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
                   >
                     <legend className="sr-only">Kinh nghiệm {index + 1}</legend>
@@ -647,17 +514,17 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                       <X size={16} />
                     </button>
                     <CompanyPicker
-                      key={`experience-company-${index}`}
-                      selectedName={experience.companyName}
-                      onSelect={(companyName) =>
-                        updateExperience(index, { companyName })
-                      }
+                      selected={{ id: experience.companyId ?? null, name: experience.companyName,
+                        domain: null, taxCode: experience.taxCode ?? null, selectionToken: experience.companySelectionToken ?? null }}
+                      onSelect={(company) => updateExperience(index, {
+                        companyName: company?.name ?? "", companyId: company?.id ?? null,
+                        taxCode: company?.taxCode ?? null, companySelectionToken: company?.selectionToken ?? null,
+                      })}
                       hasError={
-                        experienceValidationAttempted && !experience.companyName
+                        experienceValidationAttempted && (!experience.companyName || (!experience.companyId && !experience.companySelectionToken))
                       }
                     />
                     <PositionPicker
-                      key={`experience-position-${index}`}
                       options={options.positions}
                       selectedId={experience.posId}
                       onChange={(posId) => updateExperience(index, { posId })}

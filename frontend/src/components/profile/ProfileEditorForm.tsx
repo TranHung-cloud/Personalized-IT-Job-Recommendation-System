@@ -20,12 +20,12 @@ import type {
   WorkExperienceInput,
 } from "@/type/profile";
 import {
-  CompanyPicker,
   fieldClass,
   labelClass,
   OptionPicker,
   PositionPicker,
 } from "@/components/profile/ProfileOnboardingModal";
+import { CompanyPicker } from "@/components/profile/CompanyPicker";
 import { formatCurrency, parseCurrency } from "@/lib/formatCurrency";
 
 type DegreeFormValue = DegreeInput & { existingImagePath?: string };
@@ -72,7 +72,10 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
   const [wmIds, setWmIds] = useState<string[]>(optionIds(profile?.wm));
   const [workExperiences, setWorkExperiences] = useState<WorkExperienceInput[]>(
     profile?.workExperiences.map((experience) => ({
+      clientKey: crypto.randomUUID(),
       companyName: experience.company.name,
+      companyId: experience.company.id,
+      taxCode: experience.taxCode ?? null,
       posId: experience.position.id,
       startAt: experience.startAt.slice(0, 7),
       endAt: experience.endAt?.slice(0, 7) ?? null,
@@ -165,7 +168,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
     setDegreeValidationAttempted(true);
     if (
       workExperiences.some(
-        (experience) => !experience.companyName || !experience.posId,
+        (experience) => !experience.companyName || (!experience.companyId && !experience.companySelectionToken) || !experience.posId,
       )
     )
       return;
@@ -328,7 +331,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
                   setExperienceValidationAttempted(false);
                   setWorkExperiences((items) => [
                     ...items,
-                    { companyName: "", posId: "", startAt: "", endAt: null },
+                    { clientKey: crypto.randomUUID(), companyName: "", posId: "", startAt: "", endAt: null },
                   ]);
                 }}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[#CBD5E1] px-3 text-sm font-semibold text-[#334155] hover:bg-[#F8FAFC]"
@@ -339,7 +342,7 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
             </div>
             {workExperiences.map((experience, index) => (
               <fieldset
-                key={`experience-${index}`}
+                key={experience.clientKey ?? `experience-${index}`}
                 className="relative grid min-w-0 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
               >
                 <legend className="sr-only">Kinh nghiệm {index + 1}</legend>
@@ -356,12 +359,14 @@ export function ProfileEditorForm({ mode, profile, onCancel, onSaved }: Props) {
                   <X size={16} />
                 </button>
                 <CompanyPicker
-                  selectedName={experience.companyName}
-                  onSelect={(companyName) =>
-                    updateExperience(index, { companyName })
-                  }
+                  selected={{ id: experience.companyId ?? null, name: experience.companyName,
+                    domain: null, taxCode: experience.taxCode ?? null, selectionToken: experience.companySelectionToken ?? null }}
+                  onSelect={(company) => updateExperience(index, {
+                    companyName: company?.name ?? "", companyId: company?.id ?? null,
+                    taxCode: company?.taxCode ?? null, companySelectionToken: company?.selectionToken ?? null,
+                  })}
                   hasError={
-                    experienceValidationAttempted && !experience.companyName
+                    experienceValidationAttempted && (!experience.companyName || (!experience.companyId && !experience.companySelectionToken))
                   }
                 />
                 <PositionPicker

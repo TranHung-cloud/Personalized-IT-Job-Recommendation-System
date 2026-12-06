@@ -6,7 +6,11 @@ export type ProfileOption = {
 export type QualificationOption = ProfileOption & { level: number };
 
 export type WorkExperienceInput = {
+  clientKey?: string;
   companyName: string;
+  companyId?: string | null;
+  companySelectionToken?: string | null;
+  taxCode?: string | null;
   posId: string;
   startAt: string;
   endAt: string | null;
@@ -27,6 +31,7 @@ export type ProfileWorkExperience = {
   position: ProfileOption;
   startAt: string;
   endAt: string | null;
+  taxCode?: string | null;
 };
 
 export type ProfileDegree = {

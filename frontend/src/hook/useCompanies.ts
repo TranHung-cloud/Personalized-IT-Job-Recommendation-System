@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { CompanySuggestion } from "@/type/company";
+import { authenticatedRequest } from "@/lib/authenticatedRequest";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/$/, "");
 
@@ -18,6 +19,18 @@ export function useCompanies() {
     return await response.json() as CompanySuggestion[];
   }, []);
 
+  const lookupTaxCode = useCallback(async (taxCode: string, signal: AbortSignal) => {
+    const session = window.localStorage.getItem("isAuthenticated");
+    if (!session) throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    return authenticatedRequest<CompanySuggestion>("/api/companies/tax-lookup", session, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ taxCode }),
+      signal,
+      fallbackMessage: "Chưa thể tra cứu công ty lúc này. Vui lòng thử lại.",
+    });
+  }, []);
+
     const getCompanyLogo = useCallback(async (token: string, companyId: string) :  Promise<string | null> => {
       let response: Response;
       try {
@@ -33,5 +46,5 @@ export function useCompanies() {
       return URL.createObjectURL(await response.blob());
     }, []);
 
-  return { searchCompanies, getCompanyLogo };
+  return { searchCompanies, lookupTaxCode, getCompanyLogo };
 }

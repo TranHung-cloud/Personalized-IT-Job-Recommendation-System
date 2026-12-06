@@ -11,4 +11,6 @@ public class CompanySuggestionDTO {
     private UUID id;
     private String name;
     private String domain;
+    private String taxCode;
+    private String selectionToken;
 }
