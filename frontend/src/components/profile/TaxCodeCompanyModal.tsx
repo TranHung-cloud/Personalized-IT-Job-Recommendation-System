@@ -89,7 +89,7 @@ export function TaxCodeCompanyModal({ onSelect, onClose }: {
                   setError(null);
                   setLoading(false);
                 }}
-                className="h-11 min-w-0 flex-1 rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100" />
+                className="h-12 min-h-12 min-w-0 shrink-0 rounded-lg border border-[#CBD5E1] px-3 text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 sm:h-11 sm:min-h-11 sm:flex-1" />
               <button type="submit" disabled={loading || !taxCode.trim()}
                 className="min-h-11 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                 {loading ? "Đang tra cứu…" : "Tra cứu"}
@@ -109,9 +109,6 @@ export function TaxCodeCompanyModal({ onSelect, onClose }: {
             </section>}
           </div>
         </div>
-        <footer className="flex justify-end border-t border-[#E2E8F0] p-4">
-          <button type="button" onClick={onClose} className="min-h-11 rounded-lg border border-[#CBD5E1] px-4 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-600">Hủy</button>
-        </footer>
       </form>
     </dialog>, document.body,
   );
