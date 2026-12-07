@@ -241,7 +241,7 @@ public class MatchService {
                 .filter(experience -> experience.getId() != null && experience.getPosition() != null)
                 .collect(Collectors.groupingBy(
                         experience -> experience.getPosition().getId(),
-                        Collectors.summingLong(this::experienceMonths)));
+                        Collectors.collectingAndThen(Collectors.toList(), this::experienceMonths)));
 
         List<String> missingFields = new ArrayList<>();
         addMissingField(missingFields, skillIds.isEmpty(), "skills");
@@ -406,18 +406,45 @@ public class MatchService {
         return 0;
     }
 
-    private long experienceMonths(WorkExperience experience) {
-        if (experience.getId() == null || experience.getId().getMonthStart() == null) {
-            return 0;
+    private long experienceMonths(List<WorkExperience> experiences) {
+        YearMonth currentMonth = YearMonth.from(LocalDate.now(clock.withZone(VIETNAM_ZONE)));
+        List<ExperiencePeriod> periods = new ArrayList<>();
+        for (WorkExperience experience : experiences) {
+            if (experience.getId() == null || experience.getId().getMonthStart() == null) {
+                continue;
+            }
+            YearMonth start = YearMonth.from(experience.getId().getMonthStart());
+            YearMonth end = experience.getMonthEnd() == null
+                    ? currentMonth : YearMonth.from(experience.getMonthEnd());
+            if (end.isAfter(currentMonth)) {
+                end = currentMonth;
+            }
+            if (!end.isBefore(start)) {
+                periods.add(new ExperiencePeriod(start, end));
+            }
         }
-        YearMonth start = YearMonth.from(experience.getId().getMonthStart());
-        YearMonth end = experience.getMonthEnd() == null
-                ? YearMonth.from(LocalDate.now(clock.withZone(VIETNAM_ZONE)))
-                : YearMonth.from(experience.getMonthEnd());
-        if (end.isBefore(start)) {
-            return 0;
+        periods.sort(Comparator.comparing(ExperiencePeriod::start));
+
+        long totalMonths = 0;
+        YearMonth mergedStart = null;
+        YearMonth mergedEnd = null;
+        for (ExperiencePeriod period : periods) {
+            if (mergedEnd == null) {
+                mergedStart = period.start();
+                mergedEnd = period.end();
+            } else if (period.start().isAfter(mergedEnd)) {
+                totalMonths += ChronoUnit.MONTHS.between(mergedStart, mergedEnd) + 1;
+                mergedStart = period.start();
+                mergedEnd = period.end();
+            } else if (period.end().isAfter(mergedEnd)) {
+                // Overlapping jobs in the same position share their calendar months.
+                mergedEnd = period.end();
+            }
         }
-        return ChronoUnit.MONTHS.between(start, end) + 1;
+        if (mergedEnd != null) {
+            totalMonths += ChronoUnit.MONTHS.between(mergedStart, mergedEnd) + 1;
+        }
+        return totalMonths;
     }
 
     private MatchingViewDTO toView(ScoredMatch scored) {
@@ -498,6 +525,9 @@ public class MatchService {
         if (missing) {
             missingFields.add(fieldName);
         }
+    }
+
+    private record ExperiencePeriod(YearMonth start, YearMonth end) {
     }
 
     private record MatchProfile(
