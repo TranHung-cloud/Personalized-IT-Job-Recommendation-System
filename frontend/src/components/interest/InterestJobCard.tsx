@@ -97,7 +97,7 @@ export function InterestJobCard({
       return;
     }
 
-    // Swipe lần đầu: hiện vùng xóa.
+    // Swipe lần đầu: hiện nút bỏ quan tâm.
     if (offset < -55 || velocity < -500) {
       animate(x, -92, {
         type: "spring",
@@ -108,7 +108,7 @@ export function InterestJobCard({
       return;
     }
 
-    // Vuốt sang phải: đóng vùng xóa.
+    // Vuốt sang phải: đóng vùng bỏ quan tâm.
     if (offset > 40 || velocity > 500) {
       animate(x, 0, {
         type: "spring",
@@ -128,7 +128,7 @@ export function InterestJobCard({
 
   return (
     <div className="relative overflow-hidden rounded-2xl">
-      {/* Mobile delete background */}
+      {/* Mobile remove-interest background */}
       {isMobile && (
         <div className="absolute inset-y-0 -left-1 right-0 flex items-center justify-end bg-red-500">
           <div className="flex w-[92px] h-full items-center justify-center">
@@ -140,7 +140,7 @@ export function InterestJobCard({
               className="flex size-full flex-col items-center justify-center gap-1 text-white transition hover:bg-red-600 disabled:opacity-60"
             >
               <Trash2 size={23} />
-              <span className="text-xs font-semibold">Xóa</span>
+              <span className="text-xs font-semibold">Bỏ quan tâm</span>
             </button>
           </div>
         </div>

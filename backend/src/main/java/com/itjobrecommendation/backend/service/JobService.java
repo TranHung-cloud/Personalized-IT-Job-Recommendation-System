@@ -319,8 +319,9 @@ public class JobService {
         UserInteractionId interactionId = new UserInteractionId(currentAcc.getId(), jobId);
         UserInteraction interaction = userInteractionRepository.findById(interactionId).orElse(null);
         if (interaction == null || interaction.getAction() != UserInteractionAction.interest) {
-            throw new IllegalArgumentException("Không tìm thấy việc làm yêu thích");
+            throw new IllegalArgumentException("Không tìm thấy việc làm đang quan tâm");
         }
-        userInteractionRepository.delete(interaction);
+        interaction.setAction(UserInteractionAction.ignore);
+        userInteractionRepository.save(interaction);
     }
 }
