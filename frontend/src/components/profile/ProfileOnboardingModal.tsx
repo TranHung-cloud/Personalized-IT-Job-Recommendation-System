@@ -22,6 +22,7 @@ import type {
   WorkExperienceInput,
 } from "@/type/profile";
 import { CompanyPicker } from "@/components/profile/CompanyPicker";
+import { localDateValue, workExperienceEndError } from "@/lib/calendarDate";
 import { formatCurrency, parseCurrency } from "@/lib/formatCurrency";
 
 type Props = {
@@ -394,7 +395,14 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
-          {activeError && <ToastNotice kind="error" message={activeError} />}
+          {activeError && (
+            <>
+              <ToastNotice kind="error" message={activeError} />
+              <p role="alert" className="whitespace-pre-line rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">
+                {activeError}
+              </p>
+            </>
+          )}
           {optionsLoading && (
             <p role="status" className="text-sm text-[#64748B]">
               Đang tải danh sách lựa chọn…
@@ -495,76 +503,87 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                     Thêm
                   </button>
                 </div>
-                {workExperiences.map((experience, index) => (
-                  <fieldset
-                    key={experience.clientKey ?? `experience-${index}`}
-                    className="relative grid min-w-0 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
-                  >
-                    <legend className="sr-only">Kinh nghiệm {index + 1}</legend>
-                    <button
-                      type="button"
-                      aria-label={`Xóa kinh nghiệm ${index + 1}`}
-                      onClick={() =>
-                        setWorkExperiences((items) =>
-                          items.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                      className="absolute right-2 top-2 rounded-lg p-2 text-[#64748B] hover:bg-white hover:text-red-600 focus-visible:outline-2 focus-visible:outline-[#2563EB]"
+                {workExperiences.map((experience, index) => {
+                  const endAtError = workExperienceEndError(experience.endAt, experience.startAt);
+                  return (
+                    <fieldset
+                      key={experience.clientKey ?? `experience-${index}`}
+                      className="relative grid min-w-0 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
                     >
-                      <X size={16} />
-                    </button>
-                    <CompanyPicker
-                      selected={{ id: experience.companyId ?? null, name: experience.companyName,
-                        domain: null, taxCode: experience.taxCode ?? null, selectionToken: experience.companySelectionToken ?? null }}
-                      onSelect={(company) => updateExperience(index, {
-                        companyName: company?.name ?? "", companyId: company?.id ?? null,
-                        taxCode: company?.taxCode ?? null, companySelectionToken: company?.selectionToken ?? null,
-                      })}
-                      hasError={
-                        experienceValidationAttempted && (!experience.companyName || (!experience.companyId && !experience.companySelectionToken))
-                      }
-                    />
-                    <PositionPicker
-                      options={options.positions}
-                      selectedId={experience.posId}
-                      onChange={(posId) => updateExperience(index, { posId })}
-                      hasError={
-                        experienceValidationAttempted && !experience.posId
-                      }
-                    />
-                    <label className={labelClass}>
-                      Bắt đầu
-                      <input
-                        required
-                        type="month"
-                        value={experience.startAt}
-                        onChange={(event) =>
-                          updateExperience(index, {
-                            startAt: event.target.value,
-                          })
+                      <legend className="sr-only">Kinh nghiệm {index + 1}</legend>
+                      <button
+                        type="button"
+                        aria-label={`Xóa kinh nghiệm ${index + 1}`}
+                        onClick={() =>
+                          setWorkExperiences((items) =>
+                            items.filter((_, itemIndex) => itemIndex !== index),
+                          )
                         }
-                        className={fieldClass}
-                      />
-                    </label>
-                    <label className={labelClass}>
-                      Kết thúc{" "}
-                      <span className="font-normal text-[#64748B]">
-                        (để trống nếu đang làm)
-                      </span>
-                      <input
-                        type="month"
-                        min={experience.startAt || undefined}
-                        value={experience.endAt ?? ""}
-                        onChange={(event) =>
-                          updateExperience(index, {
-                            endAt: event.target.value || null,
-                          })
+                        className="absolute right-2 top-2 rounded-lg p-2 text-[#64748B] hover:bg-white hover:text-red-600 focus-visible:outline-2 focus-visible:outline-[#2563EB]"
+                      >
+                        <X size={16} />
+                      </button>
+                      <CompanyPicker
+                        selected={{ id: experience.companyId ?? null, name: experience.companyName,
+                          domain: null, taxCode: experience.taxCode ?? null, selectionToken: experience.companySelectionToken ?? null }}
+                        onSelect={(company) => updateExperience(index, {
+                          companyName: company?.name ?? "", companyId: company?.id ?? null,
+                          taxCode: company?.taxCode ?? null, companySelectionToken: company?.selectionToken ?? null,
+                        })}
+                        hasError={
+                          experienceValidationAttempted && (!experience.companyName || (!experience.companyId && !experience.companySelectionToken))
                         }
-                        className={fieldClass}
                       />
-                    </label>
-                  </fieldset>
-                ))}
+                      <PositionPicker
+                        options={options.positions}
+                        selectedId={experience.posId}
+                        onChange={(posId) => updateExperience(index, { posId })}
+                        hasError={
+                          experienceValidationAttempted && !experience.posId
+                        }
+                      />
+                      <label className={labelClass}>
+                        Bắt đầu
+                        <input
+                          required
+                          type="month"
+                          value={experience.startAt}
+                          onChange={(event) =>
+                            updateExperience(index, {
+                              startAt: event.target.value,
+                            })
+                          }
+                          className={fieldClass}
+                        />
+                      </label>
+                      <label className={labelClass}>
+                        Kết thúc{" "}
+                        <span className="font-normal text-[#64748B]">
+                          (để trống nếu đang làm)
+                        </span>
+                        <input
+                          type="month"
+                          min={experience.startAt || undefined}
+                          max={localDateValue().slice(0, 7)}
+                          aria-invalid={!!endAtError}
+                          aria-describedby={endAtError ? `onboarding-experience-end-error-${index}` : undefined}
+                          value={experience.endAt ?? ""}
+                          onChange={(event) =>
+                            updateExperience(index, {
+                              endAt: event.target.value || null,
+                            })
+                          }
+                          className={fieldClass}
+                        />
+                        {endAtError && (
+                          <span id={`onboarding-experience-end-error-${index}`} role="alert" className="mt-1 block text-xs font-normal text-red-600">
+                            {endAtError}
+                          </span>
+                        )}
+                      </label>
+                    </fieldset>
+                  );
+                })}
               </section>
 
               <section
@@ -682,14 +701,34 @@ export function ProfileOnboardingModal({ onSkip, onCompleted }: Props) {
                       <input
                         required
                         type="date"
+                        max={localDateValue()}
+                        aria-invalid={degree.degIssuedAt > localDateValue()}
+                        aria-describedby={degree.degIssuedAt > localDateValue() ? `onboarding-degree-date-error-${index}` : undefined}
+                        onInvalid={(event) => {
+                          event.currentTarget.setCustomValidity(
+                            event.currentTarget.validity.rangeOverflow
+                              ? "Ngày cấp không được lớn hơn ngày hiện tại."
+                              : event.currentTarget.validity.valueMissing
+                                ? "Vui lòng chọn ngày cấp bằng."
+                                : event.currentTarget.validity.badInput
+                                  ? "Ngày cấp không hợp lệ. Vui lòng chọn lại ngày."
+                                  : "",
+                          );
+                        }}
                         value={degree.degIssuedAt}
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          event.target.setCustomValidity("");
                           updateDegree(index, {
                             degIssuedAt: event.target.value,
-                          })
-                        }
+                          });
+                        }}
                         className={fieldClass}
                       />
+                      {degree.degIssuedAt > localDateValue() && (
+                        <span id={`onboarding-degree-date-error-${index}`} role="alert" className="mt-1 block text-xs font-normal text-red-600">
+                          Ngày cấp không được lớn hơn ngày hiện tại. Vui lòng chọn hôm nay hoặc một ngày trước đó.
+                        </span>
+                      )}
                     </label>
                     <label className={labelClass}>
                       Ảnh chứng nhận

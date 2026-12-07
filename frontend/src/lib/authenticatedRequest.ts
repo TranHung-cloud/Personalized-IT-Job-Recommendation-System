@@ -23,10 +23,27 @@ export async function authenticatedRequest<T>(
 
   if (!response.ok) {
     if (response.status === 401) throw new Error("SESSION_EXPIRED");
-    let message = fallbackMessage;
+    let message = response.status === 413
+      ? "Tệp tải lên quá lớn. Vui lòng chọn tệp có dung lượng nhỏ hơn."
+      : fallbackMessage;
     try {
-      const body = (await response.json()) as { detail?: string; message?: string; title?: string };
-      message = body.detail ?? body.message ?? body.title ?? message;
+      const body: unknown = await response.json();
+      if (body && typeof body === "object") {
+        const payload = body as Record<string, unknown>;
+        const inputErrors = Array.isArray(payload.errors)
+          ? payload.errors.flatMap((error: unknown) => {
+              if (typeof error === "string" && error.trim()) return [error];
+              if (error && typeof error === "object" && "message" in error &&
+                  typeof error.message === "string" && error.message.trim()) {
+                return [error.message];
+              }
+              return [];
+            })
+          : [];
+        const detail = [payload.detail, payload.error_message, payload.message, payload.title]
+          .find((value): value is string => typeof value === "string" && !!value.trim());
+        message = inputErrors.length ? [...new Set(inputErrors)].join("\n") : detail ?? message;
+      }
     } catch {
       // Use the fallback when the response has no JSON body.
     }

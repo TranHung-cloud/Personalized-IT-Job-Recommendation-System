@@ -7,6 +7,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.Getter;
@@ -28,6 +29,7 @@ public class DegreeCreateDTO {
     @NotNull(message = "Hình ảnh bằng cấp không được để trống")
     private MultipartFile degImage;
     @NotNull(message = "Ngày cấp bằng không được để trống")
+    @PastOrPresent(message = "Ngày cấp không được lớn hơn ngày hiện tại.")
     private LocalDate degIssuedAt;
     @NotNull(message = "Học vị không được để trống")
     private UUID qualId;

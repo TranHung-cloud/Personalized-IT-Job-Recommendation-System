@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -31,5 +33,11 @@ public class WorkExperienceCreateDTO {
     private UUID pfId;
     @NotNull(message = "Thời gian bắt đầu làm việc không được để trống")
     private LocalDate startAt;
+    @PastOrPresent(message = "Thời gian kết thúc làm việc không được lớn hơn hiện tại.")
     private LocalDate endAt;
+
+    @AssertTrue(message = "Thời gian kết thúc làm việc không được trước thời gian bắt đầu.")
+    public boolean isEndAtValid() {
+        return endAt == null || startAt == null || !endAt.isBefore(startAt);
+    }
 }

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   X,
   MapPin,
   Wallet,
   Clock3,
+  CalendarDays,
   GraduationCap,
   ExternalLink,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import type { JobDetailView } from "@/type/match";
+import { jobDeadline } from "@/lib/calendarDate";
 import { CompanyLogo } from "@/components/common/CompanyLogo";
 
 type JobDetailModalProps = {
@@ -121,6 +123,7 @@ export function JobDetailModal({
   }, [onClose]);
 
   const jobUrl = getValidJobUrl(job?.jobUrl ?? null);
+  const deadline = jobDeadline(job?.expiredAt ?? null);
 
   const locations = (job?.location ?? [])
     .map((item) => item.trim())
@@ -202,6 +205,18 @@ export function JobDetailModal({
               <span className="mt-2 inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-semibold text-[#2563EB]">
                 {job.workMode}
               </span>
+            )}
+            {job && !loading && !error && (
+              <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-5 text-[#475569] sm:text-sm">
+                <CalendarDays size={16} className="shrink-0" aria-hidden="true" />
+                <span>Hạn nộp hồ sơ:</span>
+                <span className="font-semibold">{deadline.label}</span>
+                {deadline.expired && (
+                  <span className="rounded-md bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">
+                    Đã hết hạn
+                  </span>
+                )}
+              </p>
             )}
           </div>
 

@@ -70,6 +70,7 @@ export default function MatchPage() {
   const [jobDetailError, setJobDetailError] = useState<string | null>(null);
 
   const detailRequestId = useRef(0);
+  const matchRequestId = useRef(0);
 
   const endSession = useCallback(() => {
     window.localStorage.removeItem("isAuthenticated");
@@ -147,6 +148,7 @@ export default function MatchPage() {
   );
 
   const loadMatches = useCallback(async () => {
+    const requestId = ++matchRequestId.current;
     setProfileState("loading");
     setError(null);
     setPrefetchError(null);
@@ -163,6 +165,7 @@ export default function MatchPage() {
 
     try {
       const exists = await hasProfile(token);
+      if (requestId !== matchRequestId.current) return;
       if (!exists) {
         setProfileState("missing");
         setMatches([]);
@@ -170,6 +173,7 @@ export default function MatchPage() {
       }
 
       const response = await getMatches(token);
+      if (requestId !== matchRequestId.current) return;
       seenJobIds.current = new Set(
         response.matches.map((match) => match.jobId),
       );
@@ -178,6 +182,7 @@ export default function MatchPage() {
       setMatchesExhausted(response.matches.length === 0);
       setProfileState("ready");
     } catch (cause: unknown) {
+      if (requestId !== matchRequestId.current) return;
       if (cause instanceof Error && cause.message === "SESSION_EXPIRED") {
         endSession();
         return;
@@ -195,8 +200,20 @@ export default function MatchPage() {
     const timeoutId = window.setTimeout(() => {
       void loadMatches();
     }, 0);
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      window.clearTimeout(timeoutId);
+      matchRequestId.current += 1;
+    };
   }, [loadMatches, reloadKey]);
+
+  useEffect(() => {
+    const handleProfileUpdated = () => {
+      matchRequestId.current += 1;
+      setReloadKey((key) => key + 1);
+    };
+    window.addEventListener("profile:updated", handleProfileUpdated);
+    return () => window.removeEventListener("profile:updated", handleProfileUpdated);
+  }, []);
 
   const prefetchMatches = useCallback(
     async (retry = false) => {
