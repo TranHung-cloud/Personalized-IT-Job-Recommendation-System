@@ -30,7 +30,7 @@ import type { JobPageView, PageResponse } from "@/type/job";
 import type { JobDetailView } from "@/type/match";
 import type { ProfileOption } from "@/type/profile";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const INITIAL_FILTERS: JobFilters = {
   search: "",
   locationIds: [],
