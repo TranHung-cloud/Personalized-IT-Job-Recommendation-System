@@ -152,36 +152,7 @@ public class CompanyService {
     }
 
     private double similarity(String left, String right) {
-        if (left.isBlank() || right.isBlank())
-            return 0;
-        if (left.equals(right))
-            return 1;
-        if (right.startsWith(left))
-            return 0.85 + 0.15 * left.length() / right.length();
-        if (left.startsWith(right))
-            return 0.75 + 0.25 * right.length() / left.length();
-
-        int[] previous = new int[right.length() + 1];
-        int[] current = new int[right.length() + 1];
-        for (int j = 0; j <= right.length(); j++)
-            previous[j] = j;
-        for (int i = 1; i <= left.length(); i++) {
-            current[0] = i;
-            for (int j = 1; j <= right.length(); j++) {
-                int substitution = previous[j - 1] + (left.charAt(i - 1) == right.charAt(j - 1) ? 0 : 1);
-                current[j] = Math.min(Math.min(previous[j] + 1, current[j - 1] + 1), substitution);
-            }
-            int[] swap = previous;
-            previous = current;
-            current = swap;
-        }
-        double editScore = 1.0 - (double) previous[right.length()] / Math.max(left.length(), right.length());
-
-        List<String> leftTokens = List.of(left.split("\\s+"));
-        List<String> rightTokens = List.of(right.split("\\s+"));
-        long overlap = leftTokens.stream().filter(rightTokens::contains).distinct().count();
-        double tokenScore = (double) overlap / (leftTokens.size() + rightTokens.size() - overlap);
-        return Math.max(editScore, tokenScore);
+        return CompanyComparison.similarity(left, right);
     }
 
     private boolean consumeClientRequest(String clientKey, long now) {

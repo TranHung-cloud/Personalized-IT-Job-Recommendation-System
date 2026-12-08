@@ -11,6 +11,7 @@ import {
   BarChart3,
   Bookmark,
   BriefcaseBusiness,
+  Building2,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -49,6 +50,7 @@ const navigation: Record<DashboardVariant, NavigationItem[]> = {
     { label: "Tổng quan", href: "/admin/dashboard", icon: LayoutDashboard },
     { label: "Phân tích thị trường", href: "/admin/market-analytics", icon: BarChart3 },
     { label: "Quản lý việc làm", href: "/admin/jobs", icon: BriefcaseBusiness },
+    { label: "Công ty", href: "/admin/companies", icon: Building2 },
     {
       label: "Đối soát dữ liệu",
       href: "/admin/data-matching",

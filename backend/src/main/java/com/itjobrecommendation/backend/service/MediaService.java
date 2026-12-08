@@ -72,6 +72,22 @@ public class MediaService {
         }
     }
 
+    public String uploadCompanyLogo(MultipartFile file) {
+        String contentType = file.getContentType();
+        if (file.isEmpty() || file.getSize() > 5 * 1024 * 1024)
+            throw new IllegalArgumentException("Logo phải có dung lượng từ 1 byte đến 5 MB.");
+        if (contentType == null || !ALLOWED_IMAGE_TYPES.contains(contentType.toLowerCase(Locale.ROOT)))
+            throw new IllegalArgumentException("Logo chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.");
+        String key = "company-logos/" + UUID.randomUUID();
+        try {
+            s3Client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
+                    RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+            return key;
+        } catch (IOException | SdkException ex) {
+            throw new MediaStorageException("Tải logo công ty thất bại", ex);
+        }
+    }
+
     public String getRawJobDescriptionJson(String key) {
         if (!StringUtils.hasText(key)) {
             throw new IllegalArgumentException("Key không được để trống");
