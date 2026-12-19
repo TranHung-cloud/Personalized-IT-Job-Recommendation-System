@@ -1,124 +1,90 @@
-import csv
-import random
-import re
-import urllib.request
-import requests
+import math
 import time
+import urllib.request
+from urllib.parse import urlsplit
+
+import requests
 
 from crawl.config import (
+    KIOTPROXY_API_KEY,
     PROXY_TIMEOUT,
     MAX_PROXY_ATTEMPTS,
 )
 
 
-def get_vietnam_proxies():
-    urls = [
-        {
-            "name": "ProxyScrape",
-            "url": "https://api.proxyscrape.com/v4/free-proxy-list/get",
-            "params": {
-                "protocol": "http,https",
-                "timeout": "3000",
-                "country": "VN",
-                "ssl": "all",
-                "anonymity": "all",
-                "limit": "20",
-                "request": "displayproxies",
-            },
-            "limit": 20,
-        },
-        {
-            "name": "Monosans",
-            "url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt",
-            "params": {},
-            "limit": 10,
-        },
-        {
-            "name": "TheSpeedX",
-            "url": "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt",
-            "params": {},
-            "limit": 10,
-        },
-        {
-            "name": "GeoNode",
-            "url": "https://proxylist.geonode.com/api/proxy-list",
-            "params": {
-                "limit": 20,
-                "page": 1,
-                "sort_by": "lastChecked",
-                "sort_type": "desc",
-                "protocols": "http,https",
-                "country": "VN",
-            },
-            "limit": 20,
-        },
-    ]
+class KiotProxyConfigurationError(ValueError):
+    pass
 
-    proxies = []
-    seen = set()
 
-    for source in urls:
+class KiotProxyError(RuntimeError):
+    def __init__(self, message, retry_after=120):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def fetch_kiotproxy_proxies(refresh=False):
+    if not KIOTPROXY_API_KEY:
+        raise KiotProxyConfigurationError("Cần cấu hình KIOTPROXY_API_KEY trong crawl/.env")
+
+    actions = ("new",) if refresh else ("current", "new")
+    for action in actions:
         try:
-            print(f"[PROXY] Đang lấy từ {source['name']}...")
-
             response = requests.get(
-                source["url"],
-                params=source["params"],
-                timeout=(3, 10)
+                f"https://api.kiotproxy.com/api/v1/proxies/{action}",
+                params={"key": KIOTPROXY_API_KEY},
+                timeout=(3, PROXY_TIMEOUT),
             )
-            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError):
+            # Request exceptions can contain the complete URL and its API key.
+            raise KiotProxyError("Không gọi được API KiotProxy hoặc JSON không hợp lệ") from None
 
-            if source["name"] == "GeoNode":
-                data = response.json()
-                lines = [
-                    f"{item['ip']}:{item['port']}"
-                    for item in data.get("data", [])
-                    if item.get("ip") and item.get("port")
-                ]
-            else:
-                lines = response.text.splitlines()
+        if not isinstance(payload, dict):
+            raise KiotProxyError("KiotProxy trả về dữ liệu không hợp lệ")
 
-            count = 0
-            limit = source["limit"]
+        if response.status_code != 200 or payload.get("success") is not True:
+            if action == "current" and payload.get("error") == "PROXY_NOT_FOUND_BY_KEY":
+                continue
 
-            for line in lines:
-                line = line.strip()
-
-                if not line or ":" not in line:
-                    continue
-
-                ip, port = line.rsplit(":", 1)
-
+            retry_after = 120
+            data = payload.get("data")
+            if isinstance(data, dict):
                 try:
-                    port = int(port)
-                except ValueError:
-                    continue
+                    retry_after = max(1, math.ceil(
+                        (float(data["nextRequestAt"]) - float(payload["timestamp"])) / 1000
+                    ))
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    pass
+            message = str(payload.get("message") or payload.get("error") or "Lỗi API KiotProxy")
+            raise KiotProxyError(
+                message.replace(KIOTPROXY_API_KEY, "[REDACTED]"),
+                retry_after=retry_after,
+            )
 
-                if not ip or not 1 <= port <= 65535:
-                    continue
+        data = payload.get("data")
+        endpoint = data.get("http") if isinstance(data, dict) else None
+        if not isinstance(endpoint, str) or not endpoint.strip():
+            raise KiotProxyError("KiotProxy không trả về proxy HTTP")
 
-                proxy = f"http://{ip}:{port}"
+        endpoint = endpoint.strip()
+        if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in endpoint):
+            raise KiotProxyError("Địa chỉ proxy HTTP từ KiotProxy không hợp lệ")
+        proxy = endpoint if "://" in endpoint else f"http://{endpoint}"
+        try:
+            parsed = urlsplit(proxy)
+            valid = (
+                parsed.scheme == "http" and parsed.hostname and parsed.port
+                and not parsed.username and not parsed.password
+                and not parsed.path and not parsed.query and not parsed.fragment
+            )
+        except ValueError:
+            valid = False
+        if not valid:
+            raise KiotProxyError("Địa chỉ proxy HTTP từ KiotProxy không hợp lệ")
+        return [proxy]
 
-                if proxy in seen:
-                    continue
 
-                seen.add(proxy)
-                proxies.append(proxy)
-                count += 1
-
-                if count >= limit:
-                    break
-
-            print(f"[PROXY] {source['name']}: {count} proxy")
-
-        except (requests.RequestException, ValueError, KeyError) as e:
-            print(f"[PROXY] {source['name']} lỗi: {e}")
-
-    print(f"[PROXY] Tổng cộng: {len(proxies)} proxy")
-
-    return proxies
-
-def check_proxy(proxy, url_test):
+def is_proxy_working(proxy, url_test):
     proxy_url = proxy
     try:
         proxy_handler = urllib.request.ProxyHandler({
@@ -147,7 +113,7 @@ def check_proxy(proxy, url_test):
         return False
     return False
 
-def select_working_proxy(proxies, url_test):
+def find_working_proxy(proxies, url_test):
     if not proxies:
         return None
     attempts = min(
@@ -162,7 +128,7 @@ def select_working_proxy(proxies, url_test):
             f"[PROXY] Kiểm tra {index}/{attempts}: "
             f"{proxy}"
         )
-        if check_proxy(proxy, url_test):
+        if is_proxy_working(proxy, url_test):
             print(
                 f"[PROXY] Kết nối kiểm tra thành công: "
                 f"{proxy}"
@@ -171,35 +137,25 @@ def select_working_proxy(proxies, url_test):
         print("[PROXY] Không kết nối được, thử proxy tiếp theo.")
     return None
 
-def get_working_proxy_forever(url):
+def wait_for_working_proxy(url, refresh=False):
+    if not KIOTPROXY_API_KEY:
+        raise KiotProxyConfigurationError("Cần cấu hình KIOTPROXY_API_KEY trong crawl/.env")
+
     while True:
-        print("[PROXY] Đang lấy danh sách proxy Việt Nam...")
-
+        print("[PROXY] Đang yêu cầu proxy mới từ KiotProxy..." if refresh
+              else "[PROXY] Đang lấy proxy hiện tại từ KiotProxy...")
         try:
-            proxies = get_vietnam_proxies()
+            proxies = fetch_kiotproxy_proxies(refresh=refresh)
+        except KiotProxyError as exc:
+            print(f"[PROXY] KiotProxy: {exc}. Thử lại sau {exc.retry_after} giây.")
+            time.sleep(exc.retry_after)
+            continue
 
-            if not proxies:
-                print(
-                    "[PROXY] Không có proxy khả dụng. "
-                    "Thử lại sau 2 phút."
-                )
-                time.sleep(120)
-                continue
-
-            proxy = select_working_proxy(proxies, url)
-
-            if not proxy:
-                print(
-                    "[PROXY] Không tìm được proxy hoạt động. "
-                    "Thử lại sau 2 phút."
-                )
-                time.sleep(120)
-                continue
-
+        proxy = find_working_proxy(proxies, url)
+        if proxy:
             print(f"[PROXY] Đã chọn: {proxy}")
             return proxy
 
-        except Exception as e:
-            print(f"[PROXY] Lỗi lấy hoặc kiểm tra proxy: {e}")
-            print("[PROXY] Thử lại sau 2 phút.")
-            time.sleep(120)
+        refresh = True
+        print("[PROXY] Proxy không hoạt động. Chờ 2 phút rồi yêu cầu IP mới từ KiotProxy.")
+        time.sleep(120)

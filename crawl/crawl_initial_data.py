@@ -7,7 +7,7 @@ from crawl.browser_interact import (
     wait_and_scroll
 )
 from crawl.proxy_manager import (
-    get_working_proxy_forever
+    wait_for_working_proxy
 )
 from crawl.config import (
     ITVIEC_COMPANY_URL,
@@ -40,7 +40,7 @@ def crawl_company():
         while True:
             context = None
             try:
-                proxy = get_working_proxy_forever(ITVIEC_COMPANY_URL)
+                proxy = wait_for_working_proxy(ITVIEC_COMPANY_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
                 context = create_browser_context(p, proxy)
                 page = (
@@ -86,7 +86,7 @@ def crawl_position():
         while True:
             context = None
             try:
-                proxy = get_working_proxy_forever(ITVIEC_POSITION_URL)
+                proxy = wait_for_working_proxy(ITVIEC_POSITION_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                 context = create_browser_context(p, proxy)
@@ -139,7 +139,7 @@ def crawl_skill():
         while True:
             context = None
             try:
-                proxy = get_working_proxy_forever(ITVIEC_SKILL_URL)
+                proxy = wait_for_working_proxy(ITVIEC_SKILL_URL)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                 context = create_browser_context(p, proxy)

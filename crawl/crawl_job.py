@@ -16,7 +16,7 @@ from crawl.browser_interact import (
     wait_and_scroll
 )
 from crawl.proxy_manager import (
-    get_working_proxy_forever
+    wait_for_working_proxy
 )
 from crawl.config import (
     TOPCV_URL,
@@ -974,7 +974,7 @@ def _main():
     with sync_playwright() as p:
         proxy = None
         if PROXY_MODE == MODE.PROXY:
-            proxy = get_working_proxy_forever(TOPCV_URL)
+            proxy = wait_for_working_proxy(TOPCV_URL)
             print(f"[MAIN] Đang sử dụng proxy: {proxy}")
         context = create_browser_context(p, proxy)
         try:
@@ -1007,7 +1007,7 @@ def _main():
                             f"{classified}; exception gốc: "
                             f"{type(original).__name__}: {original}"
                         )
-                        if attempt < max(1, MAX_RETRIES) and site_name in {"itviec", "topcv"}:
+                        if attempt < max(1, MAX_RETRIES) and site_name in {"itviec", "topcv", "vietnamworks"}:
                             try:
                                 page.close()
                             except Exception:
@@ -1017,8 +1017,10 @@ def _main():
                             except Exception:
                                 pass
                             if PROXY_MODE == MODE.PROXY:
-                                proxy = get_working_proxy_forever(
-                                    ITVIEC_URL if site_name == "itviec" else TOPCV_URL
+                                proxy = wait_for_working_proxy(
+                                    {"itviec": ITVIEC_URL, "topcv": TOPCV_URL,
+                                     "vietnamworks": VIETNAMWORKS_URL}[site_name],
+                                    refresh=True,
                                 )
                             context = create_browser_context(p, proxy)
                             page = context.pages[0] if context.pages else context.new_page()

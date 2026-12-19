@@ -14,6 +14,8 @@ AWS_REGION = os.getenv("AWS_REGION")
 AWS_ENDPOINT_URL_S3 = os.getenv("AWS_ENDPOINT_URL_S3")
 STORAGE_BUCKET = os.getenv("STORAGE_BUCKET")
 
+KIOTPROXY_API_KEY = os.getenv("KIOTPROXY_API_KEY", "").strip()
+
 PROXY_TIMEOUT = int(
     os.getenv("PROXY_TIMEOUT", "15")
 )

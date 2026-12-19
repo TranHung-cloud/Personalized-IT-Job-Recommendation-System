@@ -8,7 +8,8 @@ from crawl.browser_interact import (
     wait_and_scroll
 )
 from crawl.proxy_manager import (
-    get_working_proxy_forever
+    wait_for_working_proxy,
+    KiotProxyConfigurationError,
 )
 from crawl.config import (
     TOPCV_JOB_LIST_URL,
@@ -142,13 +143,15 @@ def crawl_topcv_url():
     with sync_playwright() as p:
         page_number = 1
         context = None
+        refresh_proxy = False
         found_count = 0
         while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
             try:
                 if context is None:
                     proxy = None
                     if PROXY_MODE == MODE.PROXY:
-                        proxy = get_working_proxy_forever(TOPCV_JOB_LIST_URL)
+                        proxy = wait_for_working_proxy(TOPCV_JOB_LIST_URL, refresh=refresh_proxy)
+                        refresh_proxy = True
                         print(f"[MAIN] Đang sử dụng proxy: {proxy}")
                     context = create_browser_context(p, proxy)
                     page = context.pages[0] if context.pages else context.new_page()
@@ -196,6 +199,8 @@ def crawl_topcv_url():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
                 page_number += 1
+            except KiotProxyConfigurationError:
+                raise
             except Exception as e:
                 print(f"[MAIN] Lỗi khi thu thập từ trang {page_number}: {e}")
                 close_browser_context(context)
@@ -215,13 +220,15 @@ def crawl_itviec_url():
     with sync_playwright() as p:
         page_number = 1
         context = None
+        refresh_proxy = False
         found_count = 0
         while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
             try:
                 if context is None:
                     proxy = None
                     if PROXY_MODE == MODE.PROXY:
-                        proxy = get_working_proxy_forever(ITVIEC_JOB_LIST_URL)
+                        proxy = wait_for_working_proxy(ITVIEC_JOB_LIST_URL, refresh=refresh_proxy)
+                        refresh_proxy = True
                         print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                     context = create_browser_context(p, proxy)
@@ -272,6 +279,8 @@ def crawl_itviec_url():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
                 page_number += 1
+            except KiotProxyConfigurationError:
+                raise
             except Exception as e:
                 print(f"[MAIN] Lỗi khi thu thập từ trang {page_number}: {e}")
                 close_browser_context(context)
@@ -295,7 +304,7 @@ def crawl_vietnamworks_url():
         found_count = 0
         proxy = None
         if PROXY_MODE == MODE.PROXY:
-            proxy = get_working_proxy_forever(VIETNAMWORKS_JOB_LIST_URL)
+            proxy = wait_for_working_proxy(VIETNAMWORKS_URL)
             print(f"[MAIN] Đang sử dụng proxy: {proxy}")
         request_options = {"proxy": {"server": proxy}} if proxy else {}
         request_context = p.request.new_context(**request_options)
@@ -314,6 +323,8 @@ def crawl_vietnamworks_url():
                 )
                 if not response.ok:
                     print(f"[MAIN] Lỗi khi gửi yêu cầu POST đến VietnamWorks: {response.status}")
+                    if PROXY_MODE == MODE.PROXY:
+                        raise RuntimeError(f"VietnamWorks HTTP {response.status}")
                     break
 
                 result = response.json()
@@ -342,6 +353,10 @@ def crawl_vietnamworks_url():
 
             except Exception as e:
                 print(f"[MAIN] Lỗi trang {page_number}: {e}")
+                if PROXY_MODE == MODE.PROXY:
+                    request_context.dispose()
+                    proxy = wait_for_working_proxy(VIETNAMWORKS_URL, refresh=True)
+                    request_context = p.request.new_context(proxy={"server": proxy})
         request_context.dispose()
 
 def main():

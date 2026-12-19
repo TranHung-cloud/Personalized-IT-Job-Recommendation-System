@@ -52,6 +52,7 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONUNBUFFERED: "1"
+          KIOTPROXY_API_KEY: ${{ secrets.KIOTPROXY_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
           AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
