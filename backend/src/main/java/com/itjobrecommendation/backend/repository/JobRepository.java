@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.itjobrecommendation.backend.entity.Job;
 import com.itjobrecommendation.backend.entity.Source;
@@ -19,6 +20,29 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
       @Override
       @EntityGraph(attributePaths = { "company", "source", "source.site", "position", "workMode", "qualification" })
       Page<Job> findAll(Specification<Job> specification, Pageable pageable);
+
+      @EntityGraph(attributePaths = { "company", "source", "workMode" })
+      @Query("""
+                  select j
+                  from Job j
+                  left join j.company c
+                  where j.expiredAt > :now
+                    and exists (
+                          select ui.id.jobId
+                          from UserInteraction ui
+                          where ui.job = j
+                            and ui.id.accountId = :accountId
+                            and ui.action = com.itjobrecommendation.backend.entity.enums.UserInteractionAction.interest
+                    )
+                    and (:search = ''
+                          or lower(j.title) like concat('%', :search, '%')
+                          or lower(c.name) like concat('%', :search, '%'))
+                  """)
+      Page<Job> findInterestedJobs(
+                  @Param("accountId") UUID accountId,
+                  @Param("now") OffsetDateTime now,
+                  @Param("search") String search,
+                  Pageable pageable);
 
       @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
       @Query("""

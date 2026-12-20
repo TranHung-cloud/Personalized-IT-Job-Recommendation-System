@@ -16,7 +16,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -279,38 +278,21 @@ public class JobService {
     public Page<JobInterestViewDTO> getJobInterest(String search, Pageable pageable) {
         Account currentAcc = accountService.getCurrentAccount();
 
-        List<UserInteraction> loves = userInteractionRepository
-                .findByIdAccountIdAndJobExpiredAtAfterAndActionOrderByCreatedAtDesc(
-                        currentAcc.getId(),
-                        java.time.OffsetDateTime.now(),
-                        UserInteractionAction.interest);
-
-        List<UUID> jobIds = loves.stream()
-                .map(love -> love.getJob().getId())
-                .distinct()
-                .toList();
-
-        if (jobIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        Specification<Job> spec = JobSpecifications.interest(search, jobIds);
-        return jobRepository.findAll(spec, pageable).map(job -> {
-            List<String> locations = jobLocationRepository.getByJob(job).stream()
-                    .map(location -> location.getLocation().getName())
-                    .toList();
-            return new JobInterestViewDTO(
-                    job.getId(),
-                    job.getTitle(),
-                    job.getCompany() == null ? null : job.getCompany().getName(),
-                    job.getCompany() == null ? null : job.getCompany().getId(),
-                    formatSalary(job),
-                    formatExperienceRange(job),
-                    job.getWorkMode() == null ? null : job.getWorkMode().getName(),
-                    locations,
-                    job.getExpiredAt() == null ? null : job.getExpiredAt().toLocalDate(),
-                    job.getSource() == null ? null : job.getSource().getUrl());
-        });
+        String normalizedSearch = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        Page<Job> jobs = jobRepository.findInterestedJobs(
+                currentAcc.getId(), OffsetDateTime.now(clock), normalizedSearch, pageable);
+        Map<UUID, List<String>> locations = getLocationsByJobId(jobs.getContent());
+        return jobs.map(job -> new JobInterestViewDTO(
+                job.getId(),
+                job.getTitle(),
+                job.getCompany() == null ? null : job.getCompany().getName(),
+                job.getCompany() == null ? null : job.getCompany().getId(),
+                formatSalary(job),
+                formatExperienceRange(job),
+                job.getWorkMode() == null ? null : job.getWorkMode().getName(),
+                locations.getOrDefault(job.getId(), List.of()),
+                job.getExpiredAt() == null ? null : job.getExpiredAt().toLocalDate(),
+                job.getSource() == null ? null : job.getSource().getUrl()));
     }
 
     @Transactional
