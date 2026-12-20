@@ -1,5 +1,6 @@
 package com.itjobrecommendation.backend.service;
 
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -19,17 +20,16 @@ import com.itjobrecommendation.backend.dto.CrawlerPerformancePointDTO;
 import com.itjobrecommendation.backend.dto.DashboardStatsDTO;
 import com.itjobrecommendation.backend.dto.TimeSeriesPointDTO;
 import com.itjobrecommendation.backend.dto.UserEngagementPointDTO;
-import com.itjobrecommendation.backend.entity.enums.SourceStatus;
-import com.itjobrecommendation.backend.entity.enums.UserInteractionAction;
+import com.itjobrecommendation.backend.repository.DashboardRepository;
 
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class DashboardService {
 
-    private final EntityManager em;
+    private final DashboardRepository dashboardRepository;
+    private final Clock clock;
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DAY_LABEL_FORMAT = DateTimeFormatter.ofPattern("dd/MM");
     private static final DateTimeFormatter MONTH_LABEL_FORMAT = DateTimeFormatter.ofPattern("MM/yyyy");
@@ -37,7 +37,7 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardStatsDTO getDashboardStats(String rangeParam) {
         String range = normalizeRange(rangeParam);
-        LocalDate today = LocalDate.now(ZONE);
+        LocalDate today = LocalDate.now(clock.withZone(ZONE));
 
         OffsetDateTime startTime;
         String interval;
@@ -86,28 +86,22 @@ public class DashboardService {
         }
 
         // Summary Totals
-        long totalJobs = em.createQuery("SELECT COUNT(j) FROM Job j", Long.class).getSingleResult();
-        long totalSources = em.createQuery("SELECT COUNT(s) FROM Source s", Long.class).getSingleResult();
-        long totalAccounts = em.createQuery("SELECT COUNT(a) FROM Account a WHERE a.deletedAt IS NULL", Long.class)
-                .getSingleResult();
-        long totalInteractions = em.createQuery("SELECT COUNT(ui) FROM UserInteraction ui", Long.class)
-                .getSingleResult();
+        long totalJobs = dashboardRepository.countJobs();
+        long totalSources = dashboardRepository.countSources();
+        long totalAccounts = dashboardRepository.countActiveAccounts();
+        long totalInteractions = dashboardRepository.countInteractions();
 
         // 1. Job Posting Trend
         Map<String, Long> jobTrendCounts = new LinkedHashMap<>();
         for (String k : bucketMetaMap.keySet()) {
             jobTrendCounts.put(k, 0L);
         }
-        List<OffsetDateTime> jobTimestamps = em.createQuery(
-                "SELECT j.postedAt FROM Job j WHERE j.postedAt >= :startTime AND j.postedAt IS NOT NULL",
-                OffsetDateTime.class)
-                .setParameter("startTime", startTime)
-                .getResultList();
+        var jobRows = dashboardRepository.countJobsByPeriod(interval, ZONE.getId(), startTime);
 
-        for (OffsetDateTime ts : jobTimestamps) {
-            String key = toBucketKey(ts, interval);
+        for (var row : jobRows) {
+            String key = row.getBucketKey();
             if (jobTrendCounts.containsKey(key)) {
-                jobTrendCounts.put(key, jobTrendCounts.get(key) + 1);
+                jobTrendCounts.put(key, row.getCount());
             }
         }
 
@@ -135,28 +129,17 @@ public class DashboardService {
                     .build());
         }
 
-        List<Object[]> sourceRows = em.createQuery(
-                "SELECT s.crawledAt, s.status FROM Source s WHERE s.crawledAt >= :startTime AND s.crawledAt IS NOT NULL",
-                Object[].class)
-                .setParameter("startTime", startTime)
-                .getResultList();
+        var sourceRows = dashboardRepository.countSourcesByPeriod(interval, ZONE.getId(), startTime);
 
-        for (Object[] row : sourceRows) {
-            OffsetDateTime ts = (OffsetDateTime) row[0];
-            SourceStatus status = (SourceStatus) row[1];
-            String key = toBucketKey(ts, interval);
+        for (var row : sourceRows) {
+            String key = row.getBucketKey();
             CrawlerPerformancePointDTO point = crawlerMap.get(key);
             if (point != null) {
-                point.setTotal(point.getTotal() + 1);
-                if (status == SourceStatus.crawled) {
-                    point.setCrawled(point.getCrawled() + 1);
-                } else if (status == SourceStatus.error) {
-                    point.setError(point.getError() + 1);
-                } else if (status == SourceStatus.pending) {
-                    point.setPending(point.getPending() + 1);
-                } else if (status == SourceStatus.duplicate) {
-                    point.setDuplicate(point.getDuplicate() + 1);
-                }
+                point.setTotal(row.getTotal());
+                point.setCrawled(row.getCrawled());
+                point.setError(row.getError());
+                point.setPending(row.getPending());
+                point.setDuplicate(row.getDuplicate());
             }
         }
         List<CrawlerPerformancePointDTO> crawlerPerformance = new ArrayList<>(crawlerMap.values());
@@ -166,16 +149,12 @@ public class DashboardService {
         for (String k : bucketMetaMap.keySet()) {
             userGrowthCounts.put(k, 0L);
         }
-        List<OffsetDateTime> accountTimestamps = em.createQuery(
-                "SELECT a.createdAt FROM Account a WHERE a.createdAt >= :startTime AND a.createdAt IS NOT NULL",
-                OffsetDateTime.class)
-                .setParameter("startTime", startTime)
-                .getResultList();
+        var accountRows = dashboardRepository.countAccountsByPeriod(interval, ZONE.getId(), startTime);
 
-        for (OffsetDateTime ts : accountTimestamps) {
-            String key = toBucketKey(ts, interval);
+        for (var row : accountRows) {
+            String key = row.getBucketKey();
             if (userGrowthCounts.containsKey(key)) {
-                userGrowthCounts.put(key, userGrowthCounts.get(key) + 1);
+                userGrowthCounts.put(key, row.getCount());
             }
         }
 
@@ -201,24 +180,15 @@ public class DashboardService {
                     .build());
         }
 
-        List<Object[]> interactionRows = em.createQuery(
-                "SELECT ui.createdAt, ui.action FROM UserInteraction ui WHERE ui.createdAt >= :startTime AND ui.createdAt IS NOT NULL",
-                Object[].class)
-                .setParameter("startTime", startTime)
-                .getResultList();
+        var interactionRows = dashboardRepository.countInteractionsByPeriod(interval, ZONE.getId(), startTime);
 
-        for (Object[] row : interactionRows) {
-            OffsetDateTime ts = (OffsetDateTime) row[0];
-            UserInteractionAction action = (UserInteractionAction) row[1];
-            String key = toBucketKey(ts, interval);
+        for (var row : interactionRows) {
+            String key = row.getBucketKey();
             UserEngagementPointDTO point = engagementMap.get(key);
             if (point != null) {
-                point.setTotal(point.getTotal() + 1);
-                if (action == UserInteractionAction.interest) {
-                    point.setInterest(point.getInterest() + 1);
-                } else if (action == UserInteractionAction.ignore) {
-                    point.setIgnore(point.getIgnore() + 1);
-                }
+                point.setTotal(row.getTotal());
+                point.setInterest(row.getInterest());
+                point.setIgnore(row.getIgnore());
             }
         }
         List<UserEngagementPointDTO> userEngagement = new ArrayList<>(engagementMap.values());
@@ -235,17 +205,6 @@ public class DashboardService {
                 .userGrowth(userGrowth)
                 .userEngagement(userEngagement)
                 .build();
-    }
-
-    private String toBucketKey(OffsetDateTime ts, String interval) {
-        LocalDate localDate = ts.atZoneSameInstant(ZONE).toLocalDate();
-        if ("day".equals(interval)) {
-            return localDate.toString();
-        } else if ("week".equals(interval)) {
-            return localDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString();
-        } else {
-            return YearMonth.from(localDate).toString();
-        }
     }
 
     private String normalizeRange(String range) {
