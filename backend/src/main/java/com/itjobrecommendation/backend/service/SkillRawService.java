@@ -1,8 +1,5 @@
 package com.itjobrecommendation.backend.service;
 
-import com.itjobrecommendation.backend.repository.JobSkillRepository;
-
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,18 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.itjobrecommendation.backend.dto.MatchRawRequestDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.SkillRawViewDTO;
-import com.itjobrecommendation.backend.entity.Job;
-import com.itjobrecommendation.backend.entity.JobSkill;
 import com.itjobrecommendation.backend.entity.Skill;
 import com.itjobrecommendation.backend.entity.SkillRaw;
-import com.itjobrecommendation.backend.entity.Source;
-import com.itjobrecommendation.backend.entity.SourceSkillRaw;
 import com.itjobrecommendation.backend.entity.enums.RawValueStatus;
-import com.itjobrecommendation.backend.entity.id.JobSkillId;
-import com.itjobrecommendation.backend.repository.JobRepository;
+import com.itjobrecommendation.backend.repository.JobSkillRepository;
 import com.itjobrecommendation.backend.repository.SkillRawRepository;
 import com.itjobrecommendation.backend.repository.SkillRepository;
-import com.itjobrecommendation.backend.repository.SourceSkillRawRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -38,8 +29,6 @@ public class SkillRawService {
     private final JobSkillRepository jobSkillRepository;
     private final SkillRawRepository skillRawRepository;
     private final SkillRepository skillRepository;
-    private final SourceSkillRawRepository sourceSkillRawRepository;
-    private final JobRepository jobRepository;
 
     @Transactional(readOnly = true)
     public Page<SkillRawViewDTO> getSkillRaws(UUID skillId, RawValueStatus status, String rawName, Pageable pageable) {
@@ -85,31 +74,15 @@ public class SkillRawService {
         Skill skill = skillRepository.findById(skillId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Kỹ năng chuẩn hóa không tồn tại hoặc không khớp với giá trị chưa chuẩn hóa"));
-        final Skill preSkill = skillRaw.getStatus() == RawValueStatus.mapped
-                ? skillRaw.getCanonical()
+        UUID previousSkillId = skillRaw.getStatus() == RawValueStatus.mapped && skillRaw.getCanonical() != null
+                ? skillRaw.getCanonical().getId()
                 : null;
         skillRaw.setCanonical(skill);
         skillRaw.setStatus(RawValueStatus.mapped);
-        List<SourceSkillRaw> sourceSkillRaws = sourceSkillRawRepository
-                .findSourceBySkillRawRawName(skillRaw.getRawName());
-        List<Source> sources = sourceSkillRaws.stream().map(SourceSkillRaw::getSource).toList();
-        if (sources == null || sources.isEmpty())
-            return;
-        List<Job> jobs = jobRepository.findBySourceIn(sources);
-        List<JobSkill> jobSkillsAdd = new ArrayList<>();
-        List<JobSkill> jobSkillsRemove = new ArrayList<>();
-        for (Job job : jobs) {
-            JobSkillId newId = new JobSkillId(job.getId(), skill.getId());
-            if (!jobSkillRepository.existsById(newId)) {
-                jobSkillsAdd.add(new JobSkill(newId, job, skill));
-            }
-            if (preSkill != null && !preSkill.getId().equals(skill.getId())) {
-                JobSkillId oldId = new JobSkillId(job.getId(), preSkill.getId());
-                jobSkillsRemove.add(new JobSkill(oldId, job, preSkill));
-            }
+        jobSkillRepository.insertByRawName(rawName, skillId);
+        if (previousSkillId != null && !previousSkillId.equals(skillId)) {
+            jobSkillRepository.deletePreviousByRawName(rawName, previousSkillId);
         }
-        jobSkillRepository.saveAll(jobSkillsAdd);
-        jobSkillRepository.deleteAll(jobSkillsRemove);
     }
 
     @Transactional
