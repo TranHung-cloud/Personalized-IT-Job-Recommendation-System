@@ -10,7 +10,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -124,17 +123,10 @@ public class MatchService {
                         "Bạn cần tạo hồ sơ trước khi xem gợi ý công việc"));
 
         MatchProfile matchProfile = loadProfileData(profile);
-        List<Job> candidateJobs = jobRepository.findEligibleJobsByExpirationBoundary(expirationBoundary());
-        if (candidateJobs.isEmpty()) {
-            return new MatchResponseDTO(List.of(), matchProfile.missingFields());
-        }
-
-        Set<UUID> interactedJobIds = userInteractionRepository.findJobIdsByAccountId(account.getId());
-        Set<UUID> excludedIds = excludeJobIds == null ? Set.of() : new HashSet<>(excludeJobIds);
-        List<Job> matchCandidates = candidateJobs.stream()
-                .filter(job -> !interactedJobIds.contains(job.getId()))
-                .filter(job -> !excludedIds.contains(job.getId()))
-                .toList();
+        List<UUID> excludedIds = excludeJobIds == null ? List.of() : excludeJobIds.stream()
+                .filter(id -> id != null).distinct().toList();
+        List<Job> matchCandidates = jobRepository.findMatchCandidates(
+                expirationBoundary(), account.getId(), excludedIds);
         if (matchCandidates.isEmpty()) {
             return new MatchResponseDTO(List.of(), matchProfile.missingFields());
         }

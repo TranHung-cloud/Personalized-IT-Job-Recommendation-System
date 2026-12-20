@@ -65,6 +65,12 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                   from Job j
                   join j.source s
                   where j.expiredAt >= :expirationBoundary
+                    and j.id not in :excludedJobIds
+                    and not exists (
+                          select ui.id.jobId
+                          from UserInteraction ui
+                          where ui.id.accountId = :accountId and ui.id.jobId = j.id
+                    )
                     and (s.positionRaw is null or s.positionRaw.status not in (
                           com.itjobrecommendation.backend.entity.enums.RawValueStatus.pending,
                           com.itjobrecommendation.backend.entity.enums.RawValueStatus.review
@@ -92,7 +98,10 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                             )
                     )
                   """)
-      List<Job> findEligibleJobsByExpirationBoundary(OffsetDateTime expirationBoundary);
+      List<Job> findMatchCandidates(
+                  @Param("expirationBoundary") OffsetDateTime expirationBoundary,
+                  @Param("accountId") UUID accountId,
+                  @Param("excludedJobIds") List<UUID> excludedJobIds);
 
       List<Job> findBySourceIn(List<Source> sources);
 }
