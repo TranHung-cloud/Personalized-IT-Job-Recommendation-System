@@ -14,15 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.itjobrecommendation.backend.dto.MatchRawRequestDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.PositionRawViewDTO;
-import com.itjobrecommendation.backend.entity.Job;
 import com.itjobrecommendation.backend.entity.Position;
 import com.itjobrecommendation.backend.entity.PositionRaw;
-import com.itjobrecommendation.backend.entity.Source;
 import com.itjobrecommendation.backend.entity.enums.RawValueStatus;
 import com.itjobrecommendation.backend.repository.JobRepository;
 import com.itjobrecommendation.backend.repository.PositionRawRepository;
 import com.itjobrecommendation.backend.repository.PositionRepository;
-import com.itjobrecommendation.backend.repository.SourceRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -31,7 +28,6 @@ import lombok.RequiredArgsConstructor;
 public class PositionRawService {
     private final PositionRawRepository positionRawRepository;
     private final PositionRepository positionReposiontory;
-    private final SourceRepository sourceRepository;
     private final JobRepository jobRepository;
 
     @Transactional(readOnly = true)
@@ -82,13 +78,7 @@ public class PositionRawService {
                         "Vị trí chuẩn hóa không tồn tại hoặc không khớp với giá trị chưa chuẩn hóa"));
         positionRaw.setCanonical(canonical);
         positionRaw.setStatus(RawValueStatus.mapped);
-        List<Source> sources = sourceRepository.findByPositionRaw(positionRaw);
-        if (sources == null || sources.isEmpty())
-            return;
-        List<Job> jobs = jobRepository.findBySourceIn(sources);
-        jobs.forEach(job -> job.setPosition(canonical));
-        jobRepository.saveAll(jobs);
-        positionRawRepository.save(positionRaw);
+        jobRepository.updatePositionByRawName(rawName, canonical.getId());
     }
 
     @Transactional

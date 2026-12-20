@@ -14,13 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.itjobrecommendation.backend.dto.MatchRawRequestDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.WorkModeRawViewDTO;
-import com.itjobrecommendation.backend.entity.Job;
-import com.itjobrecommendation.backend.entity.Source;
 import com.itjobrecommendation.backend.entity.WorkMode;
 import com.itjobrecommendation.backend.entity.WorkModeRaw;
 import com.itjobrecommendation.backend.entity.enums.RawValueStatus;
 import com.itjobrecommendation.backend.repository.JobRepository;
-import com.itjobrecommendation.backend.repository.SourceRepository;
 import com.itjobrecommendation.backend.repository.WorkModeRawRepository;
 import com.itjobrecommendation.backend.repository.WorkModeRepository;
 
@@ -30,7 +27,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WorkModeRawService {
     private final WorkModeRawRepository workModeRawRepository;
-    private final SourceRepository sourceRepository;
     private final JobRepository jobRepository;
     private final WorkModeRepository workModeRepository;
 
@@ -78,19 +74,13 @@ public class WorkModeRawService {
                 .orElseThrow(() -> new IllegalArgumentException("Hình thức làm việc chưa chuẩn hóa không tồn tại"));
         WorkMode canonical = workModeRepository.findById(workModeId)
                 .orElseThrow(() -> new IllegalArgumentException("Hình thức làm việc chuẩn hóa không tồn tại"));
-        System.out.println("Canonical: " + canonical);
         if (canonical == null || !canonical.getId().equals(workModeId)) {
             throw new IllegalArgumentException(
                     "Hình thức làm việc chuẩn hóa không tồn tại hoặc không khớp với giá trị chưa chuẩn hóa");
         }
         workModeRaw.setCanonical(canonical);
         workModeRaw.setStatus(RawValueStatus.mapped);
-        List<Source> sources = sourceRepository.findByWorkModeRaw(workModeRaw);
-        if (sources == null || sources.isEmpty())
-            return;
-        List<Job> jobs = jobRepository.findBySourceIn(sources);
-        jobs.forEach(job -> job.setWorkMode(canonical));
-        jobRepository.saveAll(jobs);
+        jobRepository.updateWorkModeByRawName(rawName, canonical.getId());
     }
 
     @Transactional

@@ -9,6 +9,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -43,6 +44,20 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                   @Param("now") OffsetDateTime now,
                   @Param("search") String search,
                   Pageable pageable);
+
+      @Modifying(flushAutomatically = true, clearAutomatically = true)
+      @Query(value = """
+                  UPDATE job SET pos_id = :positionId
+                  WHERE src_id IN (SELECT src_id FROM source WHERE pos_raw_name = :rawName)
+                  """, nativeQuery = true)
+      int updatePositionByRawName(@Param("rawName") String rawName, @Param("positionId") UUID positionId);
+
+      @Modifying(flushAutomatically = true, clearAutomatically = true)
+      @Query(value = """
+                  UPDATE job SET wm_id = :workModeId
+                  WHERE src_id IN (SELECT src_id FROM source WHERE wm_raw_name = :rawName)
+                  """, nativeQuery = true)
+      int updateWorkModeByRawName(@Param("rawName") String rawName, @Param("workModeId") UUID workModeId);
 
       @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
       @Query("""
