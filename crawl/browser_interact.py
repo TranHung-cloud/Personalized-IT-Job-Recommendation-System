@@ -68,7 +68,7 @@ def _profile_dir(proxy=None):
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
 
-def create_browser_context(playwright, proxy=None):
+def create_browser_context(playwright, proxy=None, *, force_proxy=False):
     if _port_open(CDP_PORT):
         raise RuntimeError(
             f"Cổng {CDP_PORT} đang bị dùng, hãy tắt Chrome cũ: pkill -f remote-debugging-port"
@@ -89,7 +89,7 @@ def create_browser_context(playwright, proxy=None):
     if os.geteuid() == 0:
         args.append("--no-sandbox")
 
-    if PROXY_MODE == MODE.PROXY:
+    if force_proxy or PROXY_MODE == MODE.PROXY:
         if not proxy:
             raise ValueError("Proxy mode yêu cầu proxy")
         args.append(f"--proxy-server={proxy}")

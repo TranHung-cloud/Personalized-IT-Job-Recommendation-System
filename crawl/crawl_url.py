@@ -150,7 +150,7 @@ def crawl_topcv_url():
                 if context is None:
                     proxy = None
                     if PROXY_MODE == MODE.PROXY:
-                        proxy = wait_for_working_proxy(TOPCV_JOB_LIST_URL, refresh=refresh_proxy)
+                        proxy = wait_for_working_proxy(TOPCV_JOB_LIST_URL, refresh=refresh_proxy, playwright=p)
                         refresh_proxy = True
                         print(f"[MAIN] Đang sử dụng proxy: {proxy}")
                     context = create_browser_context(p, proxy)
@@ -227,7 +227,7 @@ def crawl_itviec_url():
                 if context is None:
                     proxy = None
                     if PROXY_MODE == MODE.PROXY:
-                        proxy = wait_for_working_proxy(ITVIEC_JOB_LIST_URL, refresh=refresh_proxy)
+                        proxy = wait_for_working_proxy(ITVIEC_JOB_LIST_URL, refresh=refresh_proxy, playwright=p)
                         refresh_proxy = True
                         print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
@@ -304,7 +304,7 @@ def crawl_vietnamworks_url():
         found_count = 0
         proxy = None
         if PROXY_MODE == MODE.PROXY:
-            proxy = wait_for_working_proxy(VIETNAMWORKS_URL)
+            proxy = wait_for_working_proxy(VIETNAMWORKS_URL, playwright=p)
             print(f"[MAIN] Đang sử dụng proxy: {proxy}")
         request_options = {"proxy": {"server": proxy}} if proxy else {}
         request_context = p.request.new_context(**request_options)
@@ -355,7 +355,7 @@ def crawl_vietnamworks_url():
                 print(f"[MAIN] Lỗi trang {page_number}: {e}")
                 if PROXY_MODE == MODE.PROXY:
                     request_context.dispose()
-                    proxy = wait_for_working_proxy(VIETNAMWORKS_URL, refresh=True)
+                    proxy = wait_for_working_proxy(VIETNAMWORKS_URL, refresh=True, playwright=p)
                     request_context = p.request.new_context(proxy={"server": proxy})
         request_context.dispose()
 

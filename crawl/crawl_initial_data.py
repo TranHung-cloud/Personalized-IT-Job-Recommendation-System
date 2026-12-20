@@ -40,7 +40,7 @@ def crawl_company():
         while True:
             context = None
             try:
-                proxy = wait_for_working_proxy(ITVIEC_COMPANY_URL)
+                proxy = wait_for_working_proxy(ITVIEC_COMPANY_URL, playwright=p)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
                 context = create_browser_context(p, proxy)
                 page = (
@@ -86,7 +86,7 @@ def crawl_position():
         while True:
             context = None
             try:
-                proxy = wait_for_working_proxy(ITVIEC_POSITION_URL)
+                proxy = wait_for_working_proxy(ITVIEC_POSITION_URL, playwright=p)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                 context = create_browser_context(p, proxy)
@@ -139,7 +139,7 @@ def crawl_skill():
         while True:
             context = None
             try:
-                proxy = wait_for_working_proxy(ITVIEC_SKILL_URL)
+                proxy = wait_for_working_proxy(ITVIEC_SKILL_URL, playwright=p)
                 print(f"[MAIN] Đang sử dụng proxy: {proxy}")
 
                 context = create_browser_context(p, proxy)

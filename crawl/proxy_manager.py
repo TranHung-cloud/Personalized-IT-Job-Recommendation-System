@@ -1,10 +1,13 @@
 import math
 import time
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
 import requests
 
+from crawl.browser_interact import create_browser_context, close_browser_context
+from crawl.captcha_check import is_challenge, click_checkbox, clear_challenge
 from crawl.config import (
     KIOTPROXY_API_KEY,
     PROXY_TIMEOUT,
@@ -84,7 +87,40 @@ def fetch_kiotproxy_proxies(refresh=False):
         return [proxy]
 
 
-def is_proxy_working(proxy, url_test):
+def check_proxy_with_browser(playwright, proxy, url_test):
+    context = None
+    try:
+        context = create_browser_context(playwright, proxy, force_proxy=True)
+        page = context.pages[0] if context.pages else context.new_page()
+        response = page.goto(url_test, wait_until="domcontentloaded", timeout=60000)
+
+        if is_challenge(page):
+            print("[PROXY] Chrome phát hiện challenge, đang thử xử lý...")
+            click_checkbox(page)
+            if not clear_challenge(page, timeout=60):
+                print("[PROXY] Kiểm tra Chrome FAIL: không vượt qua challenge.")
+                return False
+            # The original response can still be 403 after the challenge clears.
+            response = page.reload(wait_until="domcontentloaded", timeout=60000)
+
+        if is_challenge(page):
+            print("[PROXY] Kiểm tra Chrome FAIL: trang vẫn còn challenge.")
+            return False
+        if response is None or not 200 <= response.status < 300:
+            status = response.status if response is not None else "không có phản hồi"
+            print(f"[PROXY] Kiểm tra Chrome FAIL: HTTP {status}.")
+            return False
+
+        print("[PROXY] Kiểm tra Chrome PASS: truy cập trang thành công.")
+        return True
+    except Exception as exc:
+        print(f"[PROXY] Kiểm tra Chrome FAIL: {exc}")
+        return False
+    finally:
+        close_browser_context(context)
+
+
+def is_proxy_working(proxy, url_test, *, playwright):
     proxy_url = proxy
     try:
         proxy_handler = urllib.request.ProxyHandler({
@@ -108,12 +144,19 @@ def is_proxy_working(proxy, url_test):
         ) as response:
             if response.status < 300:
                 return True
+    except urllib.error.HTTPError as exc:
+        print(f"[PROXY] Proxy nhận HTTP {exc.code}: {proxy}")
+        exc.close()
+        if exc.code == 403:
+            print("[PROXY] Chuyển sang Chrome để kiểm tra proxy...")
+            return check_proxy_with_browser(playwright, proxy, url_test)
+        return False
     except Exception as e:
         print(f"[PROXY] Proxy lỗi: {proxy} | {e}")
         return False
     return False
 
-def find_working_proxy(proxies, url_test):
+def find_working_proxy(proxies, url_test, *, playwright):
     if not proxies:
         return None
     attempts = min(
@@ -128,16 +171,16 @@ def find_working_proxy(proxies, url_test):
             f"[PROXY] Kiểm tra {index}/{attempts}: "
             f"{proxy}"
         )
-        if is_proxy_working(proxy, url_test):
+        if is_proxy_working(proxy, url_test, playwright=playwright):
             print(
                 f"[PROXY] Kết nối kiểm tra thành công: "
                 f"{proxy}"
             )
             return proxy
-        print("[PROXY] Không kết nối được, thử proxy tiếp theo.")
+        print("[PROXY] Kiểm tra thất bại, thử proxy tiếp theo.")
     return None
 
-def wait_for_working_proxy(url, refresh=False):
+def wait_for_working_proxy(url, refresh=False, *, playwright):
     if not KIOTPROXY_API_KEY:
         raise KiotProxyConfigurationError("Cần cấu hình KIOTPROXY_API_KEY trong crawl/.env")
 
@@ -151,7 +194,7 @@ def wait_for_working_proxy(url, refresh=False):
             time.sleep(exc.retry_after)
             continue
 
-        proxy = find_working_proxy(proxies, url)
+        proxy = find_working_proxy(proxies, url, playwright=playwright)
         if proxy:
             print(f"[PROXY] Đã chọn: {proxy}")
             return proxy

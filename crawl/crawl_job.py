@@ -974,7 +974,7 @@ def _main():
     with sync_playwright() as p:
         proxy = None
         if PROXY_MODE == MODE.PROXY:
-            proxy = wait_for_working_proxy(TOPCV_URL)
+            proxy = wait_for_working_proxy(TOPCV_URL, playwright=p)
             print(f"[MAIN] Đang sử dụng proxy: {proxy}")
         context = create_browser_context(p, proxy)
         try:
@@ -1021,6 +1021,7 @@ def _main():
                                     {"itviec": ITVIEC_URL, "topcv": TOPCV_URL,
                                      "vietnamworks": VIETNAMWORKS_URL}[site_name],
                                     refresh=True,
+                                    playwright=p,
                                 )
                             context = create_browser_context(p, proxy)
                             page = context.pages[0] if context.pages else context.new_page()
