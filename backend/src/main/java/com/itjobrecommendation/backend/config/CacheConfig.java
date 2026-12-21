@@ -1,16 +1,25 @@
 package com.itjobrecommendation.backend.config;
 
+import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 
-import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCustomizer;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.cache.autoconfigure.CacheProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
+import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
+import com.itjobrecommendation.backend.cache.FailOpenCacheManager;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 
 import tools.jackson.databind.JavaType;
@@ -18,21 +27,44 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @EnableCaching
+@EnableConfigurationProperties(CacheProperties.class)
 public class CacheConfig {
 
     @Bean
-    RedisCacheManagerBuilderCustomizer optionsCacheCustomizer(
-            JsonMapper jsonMapper, RedisConnectionFactory connectionFactory) {
+    CacheManager cacheManager(JsonMapper jsonMapper, RedisConnectionFactory connectionFactory,
+            CacheProperties properties, @Value("${app.cache.retry-delay:5s}") Duration retryDelay) {
         JavaType optionsType = jsonMapper.getTypeFactory()
                 .constructCollectionType(List.class, OptionViewDTO.class);
         JacksonJsonRedisSerializer<List<OptionViewDTO>> serializer =
                 new JacksonJsonRedisSerializer<>(jsonMapper, optionsType);
 
-        // Keep Boot's TTL, key prefix and null policy; customize only option values.
-        return builder -> builder
-                .cacheWriter(RedisCacheWriter.create(connectionFactory, writer -> writer.immediateWrites()))
-                .transactionAware()
-                .withCacheConfiguration("options", builder.cacheDefaults()
+        CacheProperties.Redis settings = properties.getRedis();
+        if (!settings.isUseKeyPrefix()) {
+            throw new IllegalStateException("Redis cache recovery requires spring.cache.redis.use-key-prefix=true");
+        }
+        RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()
+                .entryTtl(settings.getTimeToLive() == null ? Duration.ofHours(1) : settings.getTimeToLive());
+        if (settings.getKeyPrefix() != null) {
+            defaults = defaults.prefixCacheNameWith(settings.getKeyPrefix());
+        }
+        if (!settings.isCacheNullValues()) {
+            defaults = defaults.disableCachingNullValues();
+        }
+
+        var writer = RedisCacheWriter.create(connectionFactory,
+                configurer -> configurer.immediateWrites().batchStrategy(BatchStrategies.scan(1000)));
+        var builder = RedisCacheManager.builder(writer).cacheDefaults(defaults)
+                .initialCacheNames(new HashSet<>(properties.getCacheNames()))
+                .withCacheConfiguration("options", defaults
                         .serializeValuesWith(SerializationPair.fromSerializer(serializer)));
+        if (settings.isEnableStatistics()) {
+            builder.enableStatistics();
+        }
+        RedisCacheManager redis = builder.build();
+        redis.afterPropertiesSet();
+
+        // The fail-open layer must run inside the transaction decorator so that
+        // it also catches Redis failures in deferred after-commit operations.
+        return new FailOpenCacheManager(redis, retryDelay);
     }
 }
