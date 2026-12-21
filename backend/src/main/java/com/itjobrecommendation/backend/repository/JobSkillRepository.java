@@ -46,4 +46,14 @@ public interface JobSkillRepository extends JpaRepository<JobSkill, JobSkillId> 
               )
             """, nativeQuery = true)
     int deletePreviousByRawName(@Param("rawName") String rawName, @Param("previousSkillId") UUID previousSkillId);
+
+    @Query("""
+            SELECT r.skill.id, COUNT(DISTINCT r.job.id) FROM JobSkill r
+            WHERE r.skill.id IN :ids GROUP BY r.skill.id
+            """)
+    List<Object[]> countJobsBySkillIds(@Param("ids") List<UUID> ids);
+
+    @Modifying
+    @Query("DELETE FROM JobSkill r WHERE r.skill.id = :id")
+    void deleteBySkillId(@Param("id") UUID id);
 }

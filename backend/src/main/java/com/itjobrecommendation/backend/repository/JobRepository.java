@@ -6,11 +6,11 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -104,4 +104,24 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                   @Param("excludedJobIds") List<UUID> excludedJobIds);
 
       List<Job> findBySourceIn(List<Source> sources);
+
+      @Query("""
+                  SELECT j.position.id, COUNT(j.id) FROM Job j
+                  WHERE j.position.id IN :ids GROUP BY j.position.id
+                  """)
+      List<Object[]> countJobsByPositionIds(@Param("ids") List<UUID> ids);
+
+      @Modifying
+      @Query("UPDATE Job j SET j.position = null WHERE j.position.id = :id")
+      void clearPositionById(@Param("id") UUID id);
+
+      @Query("""
+                  SELECT j.workMode.id, COUNT(j.id) FROM Job j
+                  WHERE j.workMode.id IN :ids GROUP BY j.workMode.id
+                  """)
+      List<Object[]> countJobsByWorkModeIds(@Param("ids") List<UUID> ids);
+
+      @Modifying
+      @Query("UPDATE Job j SET j.workMode = null WHERE j.workMode.id = :id")
+      void clearWorkModeById(@Param("id") UUID id);
 }

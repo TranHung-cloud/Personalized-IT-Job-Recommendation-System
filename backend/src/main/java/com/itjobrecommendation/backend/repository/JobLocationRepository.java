@@ -46,4 +46,14 @@ public interface JobLocationRepository extends JpaRepository<JobLocation, JobLoc
               )
             """, nativeQuery = true)
     int deletePreviousByRawName(@Param("rawName") String rawName, @Param("previousLocationId") UUID previousLocationId);
+
+    @Query("""
+            SELECT r.location.id, COUNT(DISTINCT r.job.id) FROM JobLocation r
+            WHERE r.location.id IN :ids GROUP BY r.location.id
+            """)
+    List<Object[]> countJobsByLocationIds(@Param("ids") List<UUID> ids);
+
+    @Modifying
+    @Query("DELETE FROM JobLocation r WHERE r.location.id = :id")
+    void deleteByLocationId(@Param("id") UUID id);
 }

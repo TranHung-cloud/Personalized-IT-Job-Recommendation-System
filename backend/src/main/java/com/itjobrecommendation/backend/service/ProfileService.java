@@ -3,14 +3,12 @@ package com.itjobrecommendation.backend.service;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.DegreeCreateDTO;
 import com.itjobrecommendation.backend.dto.DegreeViewDTO;
+import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.ProfileCreateDTO;
 import com.itjobrecommendation.backend.dto.ProfileUpdateDTO;
 import com.itjobrecommendation.backend.dto.ProfileViewDTO;
@@ -18,23 +16,23 @@ import com.itjobrecommendation.backend.dto.WorkExperienceCreateDTO;
 import com.itjobrecommendation.backend.dto.WorkExperienceViewDTO;
 import com.itjobrecommendation.backend.entity.Account;
 import com.itjobrecommendation.backend.entity.KnowsSkill;
-import com.itjobrecommendation.backend.entity.Location;
-import com.itjobrecommendation.backend.entity.Position;
 import com.itjobrecommendation.backend.entity.PrefersWorkMode;
 import com.itjobrecommendation.backend.entity.Profile;
-import com.itjobrecommendation.backend.entity.Skill;
 import com.itjobrecommendation.backend.entity.TargetsLocation;
 import com.itjobrecommendation.backend.entity.TargetsPosition;
-import com.itjobrecommendation.backend.entity.WorkMode;
 import com.itjobrecommendation.backend.entity.id.KnowsSkillId;
 import com.itjobrecommendation.backend.entity.id.PrefersWorkModeId;
 import com.itjobrecommendation.backend.entity.id.TargetsLocationId;
 import com.itjobrecommendation.backend.entity.id.TargetsPositionId;
 import com.itjobrecommendation.backend.repository.KnowsSkillRepository;
+import com.itjobrecommendation.backend.repository.LocationRepository;
+import com.itjobrecommendation.backend.repository.PositionRepository;
 import com.itjobrecommendation.backend.repository.PrefersWorkModeRepository;
 import com.itjobrecommendation.backend.repository.ProfileRepository;
+import com.itjobrecommendation.backend.repository.SkillRepository;
 import com.itjobrecommendation.backend.repository.TargetsLocationRepository;
 import com.itjobrecommendation.backend.repository.TargetsPositionRepository;
+import com.itjobrecommendation.backend.repository.WorkModeRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -50,8 +48,10 @@ public class ProfileService {
     private final PrefersWorkModeRepository prefersWorkModeRepository;
     private final AccountService accountService;
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    private final SkillRepository skillRepository;
+    private final PositionRepository positionRepository;
+    private final LocationRepository locationRepository;
+    private final WorkModeRepository workModeRepository;
 
     private void assignSkills(Profile profile, List<UUID> skillIds) {
         if (skillIds == null || skillIds.isEmpty())
@@ -63,7 +63,7 @@ public class ProfileService {
                     KnowsSkill entity = new KnowsSkill();
                     entity.setId(new KnowsSkillId(profile.getId(), skillId));
                     entity.setProfile(profile);
-                    entity.setSkill(entityManager.getReference(Skill.class, skillId));
+                    entity.setSkill(skillRepository.getReferenceById(skillId));
                     return entity;
                 })
                 .toList();
@@ -81,7 +81,7 @@ public class ProfileService {
                     TargetsPosition entity = new TargetsPosition();
                     entity.setId(new TargetsPositionId(profile.getId(), posId));
                     entity.setProfile(profile);
-                    entity.setPosition(entityManager.getReference(Position.class, posId));
+                    entity.setPosition(positionRepository.getReferenceById(posId));
                     return entity;
                 })
                 .toList();
@@ -99,7 +99,7 @@ public class ProfileService {
                     TargetsLocation entity = new TargetsLocation();
                     entity.setId(new TargetsLocationId(profile.getId(), locId));
                     entity.setProfile(profile);
-                    entity.setLocation(entityManager.getReference(Location.class, locId));
+                    entity.setLocation(locationRepository.getReferenceById(locId));
                     return entity;
                 })
                 .toList();
@@ -117,7 +117,7 @@ public class ProfileService {
                     PrefersWorkMode entity = new PrefersWorkMode();
                     entity.setId(new PrefersWorkModeId(profile.getId(), wmId));
                     entity.setProfile(profile);
-                    entity.setWorkMode(entityManager.getReference(WorkMode.class, wmId));
+                    entity.setWorkMode(workModeRepository.getReferenceById(wmId));
                     return entity;
                 })
                 .toList();

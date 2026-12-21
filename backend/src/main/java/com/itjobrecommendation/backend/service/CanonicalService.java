@@ -11,6 +11,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,20 +20,54 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.itjobrecommendation.backend.dto.CanonicalItemViewDTO;
 import com.itjobrecommendation.backend.dto.CanonicalUpdateRequestDTO;
+import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.entity.Location;
 import com.itjobrecommendation.backend.entity.Position;
 import com.itjobrecommendation.backend.entity.Skill;
 import com.itjobrecommendation.backend.entity.WorkMode;
+import com.itjobrecommendation.backend.repository.JobLocationRepository;
+import com.itjobrecommendation.backend.repository.JobRepository;
+import com.itjobrecommendation.backend.repository.JobSkillRepository;
+import com.itjobrecommendation.backend.repository.KnowsSkillRepository;
+import com.itjobrecommendation.backend.repository.LocationRawRepository;
+import com.itjobrecommendation.backend.repository.LocationRepository;
+import com.itjobrecommendation.backend.repository.PositionRawRepository;
+import com.itjobrecommendation.backend.repository.PositionRepository;
+import com.itjobrecommendation.backend.repository.PrefersWorkModeRepository;
+import com.itjobrecommendation.backend.repository.SkillRawRepository;
+import com.itjobrecommendation.backend.repository.SkillRepository;
+import com.itjobrecommendation.backend.repository.SourceLocationRawRepository;
+import com.itjobrecommendation.backend.repository.SourceRepository;
+import com.itjobrecommendation.backend.repository.SourceSkillRawRepository;
+import com.itjobrecommendation.backend.repository.TargetsLocationRepository;
+import com.itjobrecommendation.backend.repository.TargetsPositionRepository;
+import com.itjobrecommendation.backend.repository.WorkModeRawRepository;
+import com.itjobrecommendation.backend.repository.WorkModeRepository;
 
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class CanonicalService {
 
-    private final EntityManager em;
+    private final SkillRepository skillRepository;
+    private final PositionRepository positionRepository;
+    private final LocationRepository locationRepository;
+    private final WorkModeRepository workModeRepository;
+    private final SkillRawRepository skillRawRepository;
+    private final PositionRawRepository positionRawRepository;
+    private final LocationRawRepository locationRawRepository;
+    private final WorkModeRawRepository workModeRawRepository;
+    private final JobRepository jobRepository;
+    private final SourceRepository sourceRepository;
+    private final JobSkillRepository jobSkillRepository;
+    private final JobLocationRepository jobLocationRepository;
+    private final KnowsSkillRepository knowsSkillRepository;
+    private final TargetsPositionRepository targetsPositionRepository;
+    private final TargetsLocationRepository targetsLocationRepository;
+    private final PrefersWorkModeRepository prefersWorkModeRepository;
+    private final SourceSkillRawRepository sourceSkillRawRepository;
+    private final SourceLocationRawRepository sourceLocationRawRepository;
     private final CacheManager cacheManager;
 
     @Transactional(readOnly = true)
@@ -42,38 +77,20 @@ public class CanonicalService {
                 ? "%" + search.trim().toLowerCase(Locale.ROOT) + "%"
                 : null;
 
-        String entityName = getEntityName(normalizedType);
-        String countJpql = "SELECT COUNT(e) FROM " + entityName + " e"
-                + (searchPattern != null ? " WHERE LOWER(e.name) LIKE :search" : "");
-
-        TypedQuery<Long> countQuery = em.createQuery(countJpql, Long.class);
-        if (searchPattern != null) {
-            countQuery.setParameter("search", searchPattern);
-        }
-        long total = countQuery.getSingleResult();
-
-        if (total == 0) {
-            return new PageImpl<>(List.of(), pageable, 0);
-        }
-
-        String selectJpql = "SELECT e.id, e.name FROM " + entityName + " e"
-                + (searchPattern != null ? " WHERE LOWER(e.name) LIKE :search" : "")
-                + " ORDER BY e.name ASC";
-
-        TypedQuery<Object[]> query = em.createQuery(selectJpql, Object[].class);
-        if (searchPattern != null) {
-            query.setParameter("search", searchPattern);
-        }
-        query.setFirstResult((int) pageable.getOffset());
-        query.setMaxResults(pageable.getPageSize());
-
-        List<Object[]> rows = query.getResultList();
+        // Canonical lists always use name ordering, regardless of caller-provided sorting.
+        Pageable nameOrderedPage = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+        Page<OptionViewDTO> page = switch (normalizedType) {
+            case "position" -> positionRepository.findCanonicalItems(searchPattern, nameOrderedPage);
+            case "location" -> locationRepository.findCanonicalItems(searchPattern, nameOrderedPage);
+            case "work-mode" -> workModeRepository.findCanonicalItems(searchPattern, nameOrderedPage);
+            default -> skillRepository.findCanonicalItems(searchPattern, nameOrderedPage);
+        };
         List<UUID> ids = new ArrayList<>();
         List<CanonicalItemViewDTO> items = new ArrayList<>();
 
-        for (Object[] row : rows) {
-            UUID id = (UUID) row[0];
-            String name = (String) row[1];
+        for (OptionViewDTO row : page.getContent()) {
+            UUID id = row.getId();
+            String name = row.getName();
             ids.add(id);
             items.add(CanonicalItemViewDTO.builder()
                     .id(id)
@@ -94,7 +111,7 @@ public class CanonicalService {
             }
         }
 
-        return new PageImpl<>(items, pageable, total);
+        return new PageImpl<>(items, pageable, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -104,17 +121,13 @@ public class CanonicalService {
             return false;
         }
 
-        String entityName = getEntityName(normalizedType);
-        String jpql = "SELECT COUNT(e) FROM " + entityName + " e WHERE LOWER(e.name) = LOWER(:name)"
-                + (excludeId != null ? " AND e.id <> :excludeId" : "");
-
-        TypedQuery<Long> query = em.createQuery(jpql, Long.class)
-                .setParameter("name", name.trim());
-        if (excludeId != null) {
-            query.setParameter("excludeId", excludeId);
-        }
-
-        return query.getSingleResult() > 0;
+        String trimmedName = name.trim();
+        return switch (normalizedType) {
+            case "position" -> positionRepository.existsCanonicalName(trimmedName, excludeId);
+            case "location" -> locationRepository.existsCanonicalName(trimmedName, excludeId);
+            case "work-mode" -> workModeRepository.existsCanonicalName(trimmedName, excludeId);
+            default -> skillRepository.existsCanonicalName(trimmedName, excludeId);
+        };
     }
 
     @Transactional
@@ -135,24 +148,20 @@ public class CanonicalService {
         if ("skill".equals(normTarget)) {
             Skill skill = new Skill();
             skill.setName(newName);
-            em.persist(skill);
-            newId = skill.getId();
+            newId = skillRepository.save(skill).getId();
             evictSkillOptions();
         } else if ("position".equals(normTarget)) {
             Position position = new Position();
             position.setName(newName);
-            em.persist(position);
-            newId = position.getId();
+            newId = positionRepository.save(position).getId();
         } else if ("location".equals(normTarget)) {
             Location location = new Location();
             location.setName(newName);
-            em.persist(location);
-            newId = location.getId();
+            newId = locationRepository.save(location).getId();
         } else if ("work-mode".equals(normTarget)) {
             WorkMode workMode = new WorkMode();
             workMode.setName(newName);
-            em.persist(workMode);
-            newId = workMode.getId();
+            newId = workModeRepository.save(workMode).getId();
         }
 
         return CanonicalItemViewDTO.builder()
@@ -169,105 +178,42 @@ public class CanonicalService {
         String normalizedType = normalizeType(type);
 
         if ("skill".equals(normalizedType)) {
-            List<String> rawNames = em.createQuery(
-                    "SELECT sr.rawName FROM SkillRaw sr WHERE sr.canonical.id = :id", String.class)
-                    .setParameter("id", id)
-                    .getResultList();
-
+            List<String> rawNames = skillRawRepository.findRawNamesByCanonicalId(id);
             if (!rawNames.isEmpty()) {
-                em.createQuery("DELETE FROM SourceSkillRaw ssr WHERE ssr.skillRaw.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
-                em.createQuery("DELETE FROM SkillRaw sr WHERE sr.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
+                sourceSkillRawRepository.deleteByRawNames(rawNames);
+                skillRawRepository.deleteByRawNames(rawNames);
             }
-
-            em.createQuery("DELETE FROM JobSkill js WHERE js.skill.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM KnowsSkill ks WHERE ks.skill.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM Skill s WHERE s.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
+            jobSkillRepository.deleteBySkillId(id);
+            knowsSkillRepository.deleteBySkillId(id);
+            skillRepository.deleteCanonicalById(id);
             evictSkillOptions();
-
         } else if ("position".equals(normalizedType)) {
-            List<String> rawNames = em.createQuery(
-                    "SELECT pr.rawName FROM PositionRaw pr WHERE pr.canonical.id = :id", String.class)
-                    .setParameter("id", id)
-                    .getResultList();
-
+            List<String> rawNames = positionRawRepository.findRawNamesByCanonicalId(id);
             if (!rawNames.isEmpty()) {
-                em.createQuery("UPDATE Source s SET s.positionRaw = null WHERE s.positionRaw.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
-                em.createQuery("DELETE FROM PositionRaw pr WHERE pr.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
+                sourceRepository.clearPositionRawByRawNames(rawNames);
+                positionRawRepository.deleteByRawNames(rawNames);
             }
-
-            em.createQuery("UPDATE Job j SET j.position = null WHERE j.position.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM TargetsPosition tp WHERE tp.position.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM Position p WHERE p.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-
+            jobRepository.clearPositionById(id);
+            targetsPositionRepository.deleteByPositionId(id);
+            positionRepository.deleteCanonicalById(id);
         } else if ("location".equals(normalizedType)) {
-            List<String> rawNames = em.createQuery(
-                    "SELECT lr.rawName FROM LocationRaw lr WHERE lr.canonical.id = :id", String.class)
-                    .setParameter("id", id)
-                    .getResultList();
-
+            List<String> rawNames = locationRawRepository.findRawNamesByCanonicalId(id);
             if (!rawNames.isEmpty()) {
-                em.createQuery("DELETE FROM SourceLocationRaw slr WHERE slr.locationRaw.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
-                em.createQuery("DELETE FROM LocationRaw lr WHERE lr.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
+                sourceLocationRawRepository.deleteByRawNames(rawNames);
+                locationRawRepository.deleteByRawNames(rawNames);
             }
-
-            em.createQuery("DELETE FROM JobLocation jl WHERE jl.location.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM TargetsLocation tl WHERE tl.location.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM Location l WHERE l.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-
+            jobLocationRepository.deleteByLocationId(id);
+            targetsLocationRepository.deleteByLocationId(id);
+            locationRepository.deleteCanonicalById(id);
         } else if ("work-mode".equals(normalizedType)) {
-            List<String> rawNames = em.createQuery(
-                    "SELECT wmr.rawName FROM WorkModeRaw wmr WHERE wmr.canonical.id = :id", String.class)
-                    .setParameter("id", id)
-                    .getResultList();
-
+            List<String> rawNames = workModeRawRepository.findRawNamesByCanonicalId(id);
             if (!rawNames.isEmpty()) {
-                em.createQuery("UPDATE Source s SET s.workModeRaw = null WHERE s.workModeRaw.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
-                em.createQuery("DELETE FROM WorkModeRaw wmr WHERE wmr.rawName IN :rawNames")
-                        .setParameter("rawNames", rawNames)
-                        .executeUpdate();
+                sourceRepository.clearWorkModeRawByRawNames(rawNames);
+                workModeRawRepository.deleteByRawNames(rawNames);
             }
-
-            em.createQuery("UPDATE Job j SET j.workMode = null WHERE j.workMode.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM PrefersWorkMode pwm WHERE pwm.workMode.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-            em.createQuery("DELETE FROM WorkMode wm WHERE wm.id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
+            jobRepository.clearWorkModeById(id);
+            prefersWorkModeRepository.deleteByWorkModeId(id);
+            workModeRepository.deleteCanonicalById(id);
         }
     }
 
@@ -280,53 +226,29 @@ public class CanonicalService {
     }
 
     private Map<UUID, Long> getJobCounts(String normalizedType, List<UUID> ids) {
-        Map<UUID, Long> map = new HashMap<>();
-        if (ids.isEmpty())
-            return map;
-
-        String jpql;
-        if ("skill".equals(normalizedType)) {
-            jpql = "SELECT js.skill.id, COUNT(DISTINCT js.job.id) FROM JobSkill js WHERE js.skill.id IN :ids GROUP BY js.skill.id";
-        } else if ("position".equals(normalizedType)) {
-            jpql = "SELECT j.position.id, COUNT(j.id) FROM Job j WHERE j.position.id IN :ids GROUP BY j.position.id";
-        } else if ("location".equals(normalizedType)) {
-            jpql = "SELECT jl.location.id, COUNT(DISTINCT jl.job.id) FROM JobLocation jl WHERE jl.location.id IN :ids GROUP BY jl.location.id";
-        } else {
-            jpql = "SELECT j.workMode.id, COUNT(j.id) FROM Job j WHERE j.workMode.id IN :ids GROUP BY j.workMode.id";
-        }
-
-        List<Object[]> results = em.createQuery(jpql, Object[].class)
-                .setParameter("ids", ids)
-                .getResultList();
-
-        for (Object[] r : results) {
-            map.put((UUID) r[0], ((Number) r[1]).longValue());
-        }
-        return map;
+        List<Object[]> counts = switch (normalizedType) {
+            case "position" -> jobRepository.countJobsByPositionIds(ids);
+            case "location" -> jobLocationRepository.countJobsByLocationIds(ids);
+            case "work-mode" -> jobRepository.countJobsByWorkModeIds(ids);
+            default -> jobSkillRepository.countJobsBySkillIds(ids);
+        };
+        return toCountMap(counts);
     }
 
     private Map<UUID, Long> getRawCounts(String normalizedType, List<UUID> ids) {
+        List<Object[]> counts = switch (normalizedType) {
+            case "position" -> positionRawRepository.countByCanonicalIds(ids);
+            case "location" -> locationRawRepository.countByCanonicalIds(ids);
+            case "work-mode" -> workModeRawRepository.countByCanonicalIds(ids);
+            default -> skillRawRepository.countByCanonicalIds(ids);
+        };
+        return toCountMap(counts);
+    }
+
+    private Map<UUID, Long> toCountMap(List<Object[]> counts) {
         Map<UUID, Long> map = new HashMap<>();
-        if (ids.isEmpty())
-            return map;
-
-        String jpql;
-        if ("skill".equals(normalizedType)) {
-            jpql = "SELECT sr.canonical.id, COUNT(sr.rawName) FROM SkillRaw sr WHERE sr.canonical.id IN :ids GROUP BY sr.canonical.id";
-        } else if ("position".equals(normalizedType)) {
-            jpql = "SELECT pr.canonical.id, COUNT(pr.rawName) FROM PositionRaw pr WHERE pr.canonical.id IN :ids GROUP BY pr.canonical.id";
-        } else if ("location".equals(normalizedType)) {
-            jpql = "SELECT lr.canonical.id, COUNT(lr.rawName) FROM LocationRaw lr WHERE lr.canonical.id IN :ids GROUP BY lr.canonical.id";
-        } else {
-            jpql = "SELECT wmr.canonical.id, COUNT(wmr.rawName) FROM WorkModeRaw wmr WHERE wmr.canonical.id IN :ids GROUP BY wmr.canonical.id";
-        }
-
-        List<Object[]> results = em.createQuery(jpql, Object[].class)
-                .setParameter("ids", ids)
-                .getResultList();
-
-        for (Object[] r : results) {
-            map.put((UUID) r[0], ((Number) r[1]).longValue());
+        for (Object[] row : counts) {
+            map.put((UUID) row[0], ((Number) row[1]).longValue());
         }
         return map;
     }
@@ -340,15 +262,6 @@ public class CanonicalService {
             case "location", "locations" -> "location";
             case "work-mode", "work_mode", "workmode", "workmodes" -> "work-mode";
             default -> "skill";
-        };
-    }
-
-    private String getEntityName(String normalizedType) {
-        return switch (normalizedType) {
-            case "position" -> "Position";
-            case "location" -> "Location";
-            case "work-mode" -> "WorkMode";
-            default -> "Skill";
         };
     }
 }
