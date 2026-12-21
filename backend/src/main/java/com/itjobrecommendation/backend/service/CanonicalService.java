@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class CanonicalService {
 
     private final EntityManager em;
+    private final CacheManager cacheManager;
 
     @Transactional(readOnly = true)
     public Page<CanonicalItemViewDTO> getCanonicalItems(String type, String search, Pageable pageable) {
@@ -134,6 +137,7 @@ public class CanonicalService {
             skill.setName(newName);
             em.persist(skill);
             newId = skill.getId();
+            evictSkillOptions();
         } else if ("position".equals(normTarget)) {
             Position position = new Position();
             position.setName(newName);
@@ -188,6 +192,7 @@ public class CanonicalService {
             em.createQuery("DELETE FROM Skill s WHERE s.id = :id")
                     .setParameter("id", id)
                     .executeUpdate();
+            evictSkillOptions();
 
         } else if ("position".equals(normalizedType)) {
             List<String> rawNames = em.createQuery(
@@ -263,6 +268,14 @@ public class CanonicalService {
             em.createQuery("DELETE FROM WorkMode wm WHERE wm.id = :id")
                     .setParameter("id", id)
                     .executeUpdate();
+        }
+    }
+
+    private void evictSkillOptions() {
+        Cache options = cacheManager.getCache("options");
+        if (options != null) {
+            // The transaction-aware cache defers eviction until the DB commit succeeds.
+            options.evict("skills");
         }
     }
 

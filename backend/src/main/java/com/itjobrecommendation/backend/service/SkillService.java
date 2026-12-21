@@ -2,6 +2,7 @@ package com.itjobrecommendation.backend.service;
 
 import java.util.List;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Sort;
 
@@ -16,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 public class SkillService {
     private final SkillRepository skillRepository;
 
+    @Cacheable(cacheNames = "options", key = "'skills'")
     public List<OptionViewDTO> getAllSkills() {
         List<Skill> skills = skillRepository.findAll(Sort.by(Sort.Direction.ASC, "name"));
         return skills.stream()
