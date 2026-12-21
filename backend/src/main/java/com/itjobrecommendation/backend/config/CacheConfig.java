@@ -20,6 +20,7 @@ import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
 import com.itjobrecommendation.backend.cache.FailOpenCacheManager;
+import com.itjobrecommendation.backend.dto.DashboardStatsDTO;
 import com.itjobrecommendation.backend.dto.MarketAnalyticsDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 
@@ -34,15 +35,20 @@ public class CacheConfig {
     @Bean
     CacheManager cacheManager(JsonMapper jsonMapper, RedisConnectionFactory connectionFactory,
             CacheProperties properties, @Value("${app.cache.retry-delay:5s}") Duration retryDelay,
-            @Value("${app.cache.market-analytics-ttl:5m}") Duration analyticsTtl) {
+            @Value("${app.cache.market-analytics-ttl:5m}") Duration analyticsTtl,
+            @Value("${app.cache.dashboard-ttl:1m}") Duration dashboardTtl) {
         if (analyticsTtl.isZero() || analyticsTtl.isNegative()) {
             throw new IllegalArgumentException("Market analytics cache TTL must be positive");
+        }
+        if (dashboardTtl.isZero() || dashboardTtl.isNegative()) {
+            throw new IllegalArgumentException("Dashboard cache TTL must be positive");
         }
         JavaType optionsType = jsonMapper.getTypeFactory()
                 .constructCollectionType(List.class, OptionViewDTO.class);
         JacksonJsonRedisSerializer<List<OptionViewDTO>> serializer =
                 new JacksonJsonRedisSerializer<>(jsonMapper, optionsType);
         var analyticsSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, MarketAnalyticsDTO.class);
+        var dashboardSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, DashboardStatsDTO.class);
 
         CacheProperties.Redis settings = properties.getRedis();
         if (!settings.isUseKeyPrefix()) {
@@ -64,7 +70,9 @@ public class CacheConfig {
                 .withCacheConfiguration("options", defaults
                         .serializeValuesWith(SerializationPair.fromSerializer(serializer)))
                 .withCacheConfiguration("market-analytics", defaults.entryTtl(analyticsTtl)
-                        .serializeValuesWith(SerializationPair.fromSerializer(analyticsSerializer)));
+                        .serializeValuesWith(SerializationPair.fromSerializer(analyticsSerializer)))
+                .withCacheConfiguration("dashboard", defaults.entryTtl(dashboardTtl)
+                        .serializeValuesWith(SerializationPair.fromSerializer(dashboardSerializer)));
         if (settings.isEnableStatistics()) {
             builder.enableStatistics();
         }

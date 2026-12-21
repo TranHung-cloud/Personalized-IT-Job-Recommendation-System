@@ -11,8 +11,10 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +37,7 @@ public class DashboardService {
     private static final DateTimeFormatter MONTH_LABEL_FORMAT = DateTimeFormatter.ofPattern("MM/yyyy");
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "dashboard", key = "#root.target.cacheKey(#p0)")
     public DashboardStatsDTO getDashboardStats(String rangeParam) {
         String range = normalizeRange(rangeParam);
         LocalDate today = LocalDate.now(clock.withZone(ZONE));
@@ -207,9 +210,14 @@ public class DashboardService {
                 .build();
     }
 
+    // Bucket dates change at midnight in Vietnam, even when an entry still has TTL.
+    public String cacheKey(String rangeParam) {
+        return normalizeRange(rangeParam) + ":" + LocalDate.now(clock.withZone(ZONE));
+    }
+
     private String normalizeRange(String range) {
         if (range == null) return "30d";
-        String lower = range.trim().toLowerCase();
+        String lower = range.trim().toLowerCase(Locale.ROOT);
         return switch (lower) {
             case "7d", "7days", "week" -> "7d";
             case "90d", "90days", "quarter" -> "90d";
