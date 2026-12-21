@@ -20,6 +20,7 @@ import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
 import com.itjobrecommendation.backend.cache.FailOpenCacheManager;
+import com.itjobrecommendation.backend.dto.MarketAnalyticsDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 
 import tools.jackson.databind.JavaType;
@@ -32,11 +33,16 @@ public class CacheConfig {
 
     @Bean
     CacheManager cacheManager(JsonMapper jsonMapper, RedisConnectionFactory connectionFactory,
-            CacheProperties properties, @Value("${app.cache.retry-delay:5s}") Duration retryDelay) {
+            CacheProperties properties, @Value("${app.cache.retry-delay:5s}") Duration retryDelay,
+            @Value("${app.cache.market-analytics-ttl:5m}") Duration analyticsTtl) {
+        if (analyticsTtl.isZero() || analyticsTtl.isNegative()) {
+            throw new IllegalArgumentException("Market analytics cache TTL must be positive");
+        }
         JavaType optionsType = jsonMapper.getTypeFactory()
                 .constructCollectionType(List.class, OptionViewDTO.class);
         JacksonJsonRedisSerializer<List<OptionViewDTO>> serializer =
                 new JacksonJsonRedisSerializer<>(jsonMapper, optionsType);
+        var analyticsSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, MarketAnalyticsDTO.class);
 
         CacheProperties.Redis settings = properties.getRedis();
         if (!settings.isUseKeyPrefix()) {
@@ -56,7 +62,9 @@ public class CacheConfig {
         var builder = RedisCacheManager.builder(writer).cacheDefaults(defaults)
                 .initialCacheNames(new HashSet<>(properties.getCacheNames()))
                 .withCacheConfiguration("options", defaults
-                        .serializeValuesWith(SerializationPair.fromSerializer(serializer)));
+                        .serializeValuesWith(SerializationPair.fromSerializer(serializer)))
+                .withCacheConfiguration("market-analytics", defaults.entryTtl(analyticsTtl)
+                        .serializeValuesWith(SerializationPair.fromSerializer(analyticsSerializer)));
         if (settings.isEnableStatistics()) {
             builder.enableStatistics();
         }

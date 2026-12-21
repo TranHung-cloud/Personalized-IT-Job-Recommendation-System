@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,7 @@ public class MarketAnalyticsService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "market-analytics", key = "#root.target.cacheKey(#p0, #p1, #p2)")
     public MarketAnalyticsDTO getAnalytics(String requestedRange, int requestedTopN, List<UUID> requestedLocationIds) {
         String range = normalizeRange(requestedRange);
         int topN = normalizeTopN(requestedTopN);
@@ -38,8 +41,7 @@ public class MarketAnalyticsService {
             case "3y" -> end.minusYears(3);
             default -> end.minusYears(1);
         };
-        List<UUID> locationIds = requestedLocationIds == null ? List.of() : requestedLocationIds.stream()
-                .filter(id -> id != null).distinct().toList();
+        List<UUID> locationIds = normalizeLocationIds(requestedLocationIds);
 
         var positions = marketAnalyticsRepository.findTopPositions(start, end, locationIds.isEmpty(), locationIds, topN);
         List<MarketAnalyticsDTO.PositionCount> topPositions = positions.stream()
@@ -99,6 +101,19 @@ public class MarketAnalyticsService {
             }
         }
         return result;
+    }
+
+    // Called by Spring's cache expression before the service method executes.
+    public String cacheKey(String requestedRange, int requestedTopN, List<UUID> requestedLocationIds) {
+        List<UUID> locationIds = normalizeLocationIds(requestedLocationIds);
+        String locations = locationIds.isEmpty() ? "all" : locationIds.stream()
+                .map(UUID::toString).collect(Collectors.joining(","));
+        return normalizeRange(requestedRange) + ":top" + normalizeTopN(requestedTopN) + ":locations=" + locations;
+    }
+
+    private List<UUID> normalizeLocationIds(List<UUID> locationIds) {
+        return locationIds == null ? List.of() : locationIds.stream()
+                .filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     private String normalizeRange(String range) {
