@@ -149,7 +149,6 @@ public class CanonicalService {
             Skill skill = new Skill();
             skill.setName(newName);
             newId = skillRepository.save(skill).getId();
-            evictSkillOptions();
         } else if ("position".equals(normTarget)) {
             Position position = new Position();
             position.setName(newName);
@@ -163,6 +162,8 @@ public class CanonicalService {
             workMode.setName(newName);
             newId = workModeRepository.save(workMode).getId();
         }
+
+        evictOptions(normTarget);
 
         return CanonicalItemViewDTO.builder()
                 .id(newId)
@@ -186,7 +187,6 @@ public class CanonicalService {
             jobSkillRepository.deleteBySkillId(id);
             knowsSkillRepository.deleteBySkillId(id);
             skillRepository.deleteCanonicalById(id);
-            evictSkillOptions();
         } else if ("position".equals(normalizedType)) {
             List<String> rawNames = positionRawRepository.findRawNamesByCanonicalId(id);
             if (!rawNames.isEmpty()) {
@@ -215,13 +215,21 @@ public class CanonicalService {
             prefersWorkModeRepository.deleteByWorkModeId(id);
             workModeRepository.deleteCanonicalById(id);
         }
+
+        evictOptions(normalizedType);
     }
 
-    private void evictSkillOptions() {
+    private void evictOptions(String normalizedType) {
+        String key = switch (normalizedType) {
+            case "position" -> "positions";
+            case "location" -> "locations";
+            case "work-mode" -> "work-modes";
+            default -> "skills";
+        };
         Cache options = cacheManager.getCache("options");
         if (options != null) {
             // The transaction-aware cache defers eviction until the DB commit succeeds.
-            options.evict("skills");
+            options.evict(key);
         }
     }
 
