@@ -24,6 +24,7 @@ import com.itjobrecommendation.backend.dto.CompanyComparisonSnapshot;
 import com.itjobrecommendation.backend.dto.DashboardStatsDTO;
 import com.itjobrecommendation.backend.dto.MarketAnalyticsDTO;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
+import com.itjobrecommendation.backend.dto.QualificationViewDTO;
 
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.json.JsonMapper;
@@ -55,6 +56,9 @@ public class CacheConfig {
         var analyticsSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, MarketAnalyticsDTO.class);
         var dashboardSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, DashboardStatsDTO.class);
         var comparisonSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, CompanyComparisonSnapshot.class);
+        var qualificationType = jsonMapper.getTypeFactory()
+                .constructCollectionType(List.class, QualificationViewDTO.class);
+        var qualificationSerializer = new JacksonJsonRedisSerializer<List<QualificationViewDTO>>(jsonMapper, qualificationType);
 
         CacheProperties.Redis settings = properties.getRedis();
         if (!settings.isUseKeyPrefix()) {
@@ -80,7 +84,9 @@ public class CacheConfig {
                 .withCacheConfiguration("dashboard", defaults.entryTtl(dashboardTtl)
                         .serializeValuesWith(SerializationPair.fromSerializer(dashboardSerializer)))
                 .withCacheConfiguration("company-comparison", defaults.entryTtl(comparisonTtl)
-                        .serializeValuesWith(SerializationPair.fromSerializer(comparisonSerializer)));
+                        .serializeValuesWith(SerializationPair.fromSerializer(comparisonSerializer)))
+                .withCacheConfiguration("qualifications", defaults
+                        .serializeValuesWith(SerializationPair.fromSerializer(qualificationSerializer)));
         if (settings.isEnableStatistics()) {
             builder.enableStatistics();
         }
