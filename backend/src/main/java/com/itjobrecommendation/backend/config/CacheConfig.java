@@ -23,6 +23,7 @@ import com.itjobrecommendation.backend.cache.FailOpenCacheManager;
 import com.itjobrecommendation.backend.dto.CompanyComparisonSnapshot;
 import com.itjobrecommendation.backend.dto.DashboardStatsDTO;
 import com.itjobrecommendation.backend.dto.MarketAnalyticsDTO;
+import com.itjobrecommendation.backend.dto.MatchRankingSnapshot;
 import com.itjobrecommendation.backend.dto.OptionViewDTO;
 import com.itjobrecommendation.backend.dto.QualificationViewDTO;
 
@@ -39,7 +40,8 @@ public class CacheConfig {
             CacheProperties properties, @Value("${app.cache.retry-delay:5s}") Duration retryDelay,
             @Value("${app.cache.market-analytics-ttl:5m}") Duration analyticsTtl,
             @Value("${app.cache.dashboard-ttl:1m}") Duration dashboardTtl,
-            @Value("${app.cache.company-comparison-ttl:30m}") Duration comparisonTtl) {
+            @Value("${app.cache.company-comparison-ttl:30m}") Duration comparisonTtl,
+            @Value("${app.cache.matching-ttl:2m}") Duration matchingTtl) {
         if (analyticsTtl.isZero() || analyticsTtl.isNegative()) {
             throw new IllegalArgumentException("Market analytics cache TTL must be positive");
         }
@@ -48,6 +50,9 @@ public class CacheConfig {
         }
         if (comparisonTtl.isZero() || comparisonTtl.isNegative()) {
             throw new IllegalArgumentException("Company comparison cache TTL must be positive");
+        }
+        if (matchingTtl.isZero() || matchingTtl.isNegative()) {
+            throw new IllegalArgumentException("Matching cache TTL must be positive");
         }
         JavaType optionsType = jsonMapper.getTypeFactory()
                 .constructCollectionType(List.class, OptionViewDTO.class);
@@ -59,6 +64,7 @@ public class CacheConfig {
         var qualificationType = jsonMapper.getTypeFactory()
                 .constructCollectionType(List.class, QualificationViewDTO.class);
         var qualificationSerializer = new JacksonJsonRedisSerializer<List<QualificationViewDTO>>(jsonMapper, qualificationType);
+        var matchingSerializer = new JacksonJsonRedisSerializer<>(jsonMapper, MatchRankingSnapshot.class);
 
         CacheProperties.Redis settings = properties.getRedis();
         if (!settings.isUseKeyPrefix()) {
@@ -86,7 +92,9 @@ public class CacheConfig {
                 .withCacheConfiguration("company-comparison", defaults.entryTtl(comparisonTtl)
                         .serializeValuesWith(SerializationPair.fromSerializer(comparisonSerializer)))
                 .withCacheConfiguration("qualifications", defaults
-                        .serializeValuesWith(SerializationPair.fromSerializer(qualificationSerializer)));
+                        .serializeValuesWith(SerializationPair.fromSerializer(qualificationSerializer)))
+                .withCacheConfiguration("matching", defaults.entryTtl(matchingTtl)
+                        .serializeValuesWith(SerializationPair.fromSerializer(matchingSerializer)));
         if (settings.isEnableStatistics()) {
             builder.enableStatistics();
         }

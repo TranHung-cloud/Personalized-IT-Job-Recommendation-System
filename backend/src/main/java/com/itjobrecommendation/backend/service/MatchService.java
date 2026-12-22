@@ -13,17 +13,26 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.itjobrecommendation.backend.dto.MatchResponseDTO;
+import com.itjobrecommendation.backend.dto.MatchRankingSnapshot;
+import com.itjobrecommendation.backend.dto.MatchRankingSnapshot.Candidate;
+import com.itjobrecommendation.backend.dto.MatchRankingSnapshot.Criteria;
+import com.itjobrecommendation.backend.dto.MatchRankingSnapshot.Education;
 import com.itjobrecommendation.backend.dto.MatchingViewDTO;
 import com.itjobrecommendation.backend.entity.Account;
 import com.itjobrecommendation.backend.entity.Degree;
@@ -53,14 +62,18 @@ import com.itjobrecommendation.backend.repository.WorkExperienceRepository;
 
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 @RequiredArgsConstructor
 public class MatchService {
+    private static final Logger LOG = LoggerFactory.getLogger(MatchService.class);
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int RESULT_LIMIT = 20;
 
     private final Clock clock;
+    private final CacheManager cacheManager;
+    private final JsonMapper jsonMapper;
     private final ProfileRepository profileRepository;
     private final JobRepository jobRepository;
     private final JobSkillRepository jobSkillRepository;
@@ -100,8 +113,17 @@ public class MatchService {
     @Value("${matching.total-score}")
     private int totalScore;
 
+    @Value("${app.cache.matching-candidate-limit:100}")
+    private int candidateLimit;
+
+    @Value("${app.cache.matching-max-entry-bytes:131072}")
+    private int maxCacheEntryBytes;
+
     @PostConstruct
     void validateMatchingConfiguration() {
+        if (candidateLimit < RESULT_LIMIT || candidateLimit > 500 || maxCacheEntryBytes <= 0) {
+            throw new IllegalStateException("Matching cache requires 20..500 candidates and a positive entry byte limit");
+        }
         int configuredWeightSum = skillWeight + positionWeight + experienceWeight + locationWeight
                 + salaryWeight + workModeWeight + educationWeight;
         if (configuredWeightSum != totalScore) {
@@ -124,11 +146,74 @@ public class MatchService {
 
         MatchProfile matchProfile = loadProfileData(profile);
         List<UUID> excludedIds = excludeJobIds == null ? List.of() : excludeJobIds.stream()
-                .filter(id -> id != null).distinct().toList();
-        List<Job> matchCandidates = jobRepository.findMatchCandidates(
-                expirationBoundary(), account.getId(), excludedIds);
+                .filter(Objects::nonNull).distinct().toList();
+        OffsetDateTime boundary = expirationBoundary();
+        // Compare live scoring inputs so a profile edit takes effect immediately,
+        // including when an older request writes its snapshot after that edit.
+        Criteria criteria = criteria(matchProfile, boundary.toLocalDate());
+        Cache cache = cacheManager.getCache("matching");
+        // Exclusions and interactions are applied below, without creating extra keys.
+        String key = account.getId().toString();
+        MatchRankingSnapshot snapshot = cache == null ? null : cache.get(key, MatchRankingSnapshot.class);
+        if (snapshot == null || !criteria.equals(snapshot.criteria())) {
+            var ranked = scoreCandidates(jobRepository.findRankingCandidates(boundary), matchProfile, candidateLimit + 1);
+            snapshot = new MatchRankingSnapshot(criteria, ranked.stream().limit(candidateLimit)
+                    .map(scored -> new Candidate(scored.job().getId(), scored.score(), scored.location(),
+                            List.copyOf(scored.matchedReasons()), List.copyOf(scored.unmatchedReasons())))
+                    .toList(), ranked.size() <= candidateLimit);
+            cacheRanking(cache, key, snapshot);
+        }
+
+        List<UUID> ids = snapshot.candidates().stream().map(Candidate::jobId).toList();
+        Map<UUID, Job> eligible = ids.isEmpty() ? Map.of() : jobRepository
+                .findCachedMatchCandidates(boundary, account.getId(), excludedIds, ids).stream()
+                .collect(Collectors.toMap(Job::getId, job -> job));
+        List<MatchingViewDTO> matches = snapshot.candidates().stream()
+                .filter(candidate -> eligible.containsKey(candidate.jobId()))
+                .limit(RESULT_LIMIT)
+                .map(candidate -> toView(new ScoredMatch(eligible.get(candidate.jobId()), candidate.score(),
+                        candidate.location(), candidate.matchedReasons(), candidate.unmatchedReasons())))
+                .toList();
+        if (matches.size() < RESULT_LIMIT && !snapshot.complete()) {
+            // Never return an artificially short page just because the bounded
+            // pool was exhausted by interactions, exclusions or expired jobs.
+            matches = scoreCandidates(jobRepository.findMatchCandidates(boundary, account.getId(), excludedIds),
+                    matchProfile, RESULT_LIMIT).stream().map(this::toView).toList();
+        }
+        return new MatchResponseDTO(matches, matchProfile.missingFields());
+    }
+
+    private Criteria criteria(MatchProfile profile, LocalDate eligibleDate) {
+        return new Criteria(profile.skillIds().stream().sorted().toList(), profile.degrees().stream()
+                .map(Degree::getQualification).filter(Objects::nonNull)
+                .map(qualification -> new Education(qualification.getName(), qualification.getLevel())).toList(),
+                profile.experienceMonthsByPositionId(), profile.targetPositionIds().stream().sorted().toList(),
+                profile.targetLocationIds().stream().sorted().toList(), profile.preferredWorkModeIds().stream().sorted().toList(),
+                profile.expectedSalaryMin(), List.of(skillWeight, positionWeight, experienceWeight, locationWeight,
+                        salaryWeight, workModeWeight, educationWeight, minScore, totalScore), eligibleDate, "v1");
+    }
+
+    private void cacheRanking(Cache cache, String key, MatchRankingSnapshot snapshot) {
+        if (cache == null) {
+            return;
+        }
+        try {
+            int bytes = jsonMapper.writeValueAsBytes(snapshot).length;
+            if (bytes <= maxCacheEntryBytes) {
+                cache.put(key, snapshot);
+            } else {
+                cache.evict(key);
+                LOG.warn("Matching snapshot is {} bytes, exceeding cache entry limit {}; serving uncached",
+                        bytes, maxCacheEntryBytes);
+            }
+        } catch (RuntimeException exception) {
+            LOG.warn("Cannot store matching snapshot; serving calculated results: {}", exception.toString());
+        }
+    }
+
+    private List<ScoredMatch> scoreCandidates(List<Job> matchCandidates, MatchProfile matchProfile, int limit) {
         if (matchCandidates.isEmpty()) {
-            return new MatchResponseDTO(List.of(), matchProfile.missingFields());
+            return List.of();
         }
         Set<UUID> candidateJobIds = matchCandidates.stream()
                 .map(Job::getId)
@@ -139,7 +224,7 @@ public class MatchService {
         Map<UUID, List<JobLocation>> jobLocationsByJobId = groupLocationsByJobId(
                 jobLocationRepository.findByJob_IdIn(candidateJobIds));
 
-        List<ScoredMatch> scoredMatches = matchCandidates.stream()
+        return matchCandidates.stream()
                 .map(job -> scoreJob(
                         job,
                         jobSkillsByJobId.getOrDefault(job.getId(), List.of()),
@@ -151,13 +236,8 @@ public class MatchService {
                                 scored -> scored.job().getPostedAt(),
                                 Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(scored -> scored.job().getId()))
-                .limit(RESULT_LIMIT)
+                .limit(limit)
                 .toList();
-
-        List<MatchingViewDTO> matches = scoredMatches.stream()
-                .map(this::toView)
-                .toList();
-        return new MatchResponseDTO(matches, matchProfile.missingFields());
     }
 
     @Transactional

@@ -59,18 +59,11 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                   """, nativeQuery = true)
       int updateWorkModeByRawName(@Param("rawName") String rawName, @Param("workModeId") UUID workModeId);
 
-      @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
-      @Query("""
+      String MATCH_ELIGIBILITY_QUERY = """
                   select j
                   from Job j
                   join j.source s
                   where j.expiredAt >= :expirationBoundary
-                    and j.id not in :excludedJobIds
-                    and not exists (
-                          select ui.id.jobId
-                          from UserInteraction ui
-                          where ui.id.accountId = :accountId and ui.id.jobId = j.id
-                    )
                     and (s.positionRaw is null or s.positionRaw.status not in (
                           com.itjobrecommendation.backend.entity.enums.RawValueStatus.pending,
                           com.itjobrecommendation.backend.entity.enums.RawValueStatus.review
@@ -97,11 +90,34 @@ public interface JobRepository extends JpaRepository<Job, UUID>, JpaSpecificatio
                                   com.itjobrecommendation.backend.entity.enums.RawValueStatus.review
                             )
                     )
-                  """)
+                  """;
+      String MATCH_ACCOUNT_FILTER = """
+                    and j.id not in :excludedJobIds
+                    and not exists (
+                          select ui.id.jobId
+                          from UserInteraction ui
+                          where ui.id.accountId = :accountId and ui.id.jobId = j.id
+                    )
+                  """;
+
+      @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
+      @Query(MATCH_ELIGIBILITY_QUERY + MATCH_ACCOUNT_FILTER)
       List<Job> findMatchCandidates(
                   @Param("expirationBoundary") OffsetDateTime expirationBoundary,
                   @Param("accountId") UUID accountId,
                   @Param("excludedJobIds") List<UUID> excludedJobIds);
+
+      @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
+      @Query(MATCH_ELIGIBILITY_QUERY)
+      List<Job> findRankingCandidates(@Param("expirationBoundary") OffsetDateTime expirationBoundary);
+
+      @EntityGraph(attributePaths = { "company", "position", "workMode", "qualification" })
+      @Query(MATCH_ELIGIBILITY_QUERY + MATCH_ACCOUNT_FILTER + " and j.id in :candidateJobIds")
+      List<Job> findCachedMatchCandidates(
+                  @Param("expirationBoundary") OffsetDateTime expirationBoundary,
+                  @Param("accountId") UUID accountId,
+                  @Param("excludedJobIds") List<UUID> excludedJobIds,
+                  @Param("candidateJobIds") List<UUID> candidateJobIds);
 
       List<Job> findBySourceIn(List<Source> sources);
 
