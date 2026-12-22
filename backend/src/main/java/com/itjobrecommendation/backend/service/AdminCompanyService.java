@@ -1,6 +1,9 @@
 package com.itjobrecommendation.backend.service;
 
 import com.itjobrecommendation.backend.dto.AdminCompanyDTO.*;
+import com.itjobrecommendation.backend.dto.CompanyComparisonSnapshot;
+import com.itjobrecommendation.backend.dto.CompanyComparisonSnapshot.Name;
+import com.itjobrecommendation.backend.dto.CompanyComparisonSnapshot.Scored;
 import com.itjobrecommendation.backend.repository.AdminCompanyRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,6 +18,8 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -31,7 +36,7 @@ public class AdminCompanyService {
     private static final Logger LOG = LoggerFactory.getLogger(AdminCompanyService.class);
     private final AdminCompanyRepository repository;
     private final MediaService media;
-    private volatile ComparisonSnapshot cachedComparison;
+    private final CacheManager cacheManager;
 
     @Transactional(readOnly = true)
     public Page<CompanyView> list(String search, String comparison, UUID excludeId, Pageable pageable) {
@@ -160,15 +165,19 @@ public class AdminCompanyService {
 
     private Map<UUID, List<Scored>> comparisons(List<Summary> companies) {
         var names = companies.stream().map(c -> new Name(c.id(), CompanyNameNormalizer.normalize(c.name()))).toList();
-        ComparisonSnapshot snapshot = cachedComparison;
+        Cache cache = cacheManager.getCache("company-comparison");
+        CompanyComparisonSnapshot snapshot = cache == null ? null
+                : cache.get("snapshot", CompanyComparisonSnapshot.class);
         if (snapshot != null && snapshot.names().equals(names))
             return snapshot.matches();
-        return rebuildComparisons(names);
+        return rebuildComparisons(names, cache);
     }
 
-    private synchronized Map<UUID, List<Scored>> rebuildComparisons(List<Name> names) {
-        if (cachedComparison != null && cachedComparison.names().equals(names))
-            return cachedComparison.matches();
+    private synchronized Map<UUID, List<Scored>> rebuildComparisons(List<Name> names, Cache cache) {
+        CompanyComparisonSnapshot snapshot = cache == null ? null
+                : cache.get("snapshot", CompanyComparisonSnapshot.class);
+        if (snapshot != null && snapshot.names().equals(names))
+            return snapshot.matches();
         Map<UUID, List<Scored>> matches = new LinkedHashMap<>();
         Map<String, List<Integer>> bigrams = new HashMap<>();
         for (int i = 0; i < names.size(); i++) {
@@ -201,16 +210,9 @@ public class AdminCompanyService {
                 .sorted(Comparator.comparingDouble(Scored::score).reversed().thenComparing(s -> s.id().toString()))
                 .toList());
         var immutable = Map.copyOf(matches);
-        cachedComparison = new ComparisonSnapshot(names, immutable);
+        if (cache != null) {
+            cache.put("snapshot", new CompanyComparisonSnapshot(names, immutable));
+        }
         return immutable;
-    }
-
-    private record Name(UUID id, String normalized) {
-    }
-
-    private record Scored(UUID id, double score) {
-    }
-
-    private record ComparisonSnapshot(List<Name> names, Map<UUID, List<Scored>> matches) {
     }
 }
