@@ -29,7 +29,7 @@ MAX_PAGE_CRAWL_URL = int(
 )
 
 MAX_URL_CRAWL = int(
-    os.getenv("MAX_URL_CRAWL", "400")
+    os.getenv("MAX_URL_CRAWL", "50")
 )
 
 MIN_BEST_SCORE = int(
@@ -97,7 +97,11 @@ MAX_NEXT_REDIRECTS = int(
 )
 
 MAX_JOBS_PER_RUN = int(
-    os.getenv("MAX_JOBS_PER_RUN", "100")
+    os.getenv("MAX_JOBS_PER_RUN", "150")
+)
+
+MAX_JOBS_PER_SITE = int(
+    os.getenv("MAX_JOBS_PER_SITE", "50")
 )
 
 class MODE(Enum):

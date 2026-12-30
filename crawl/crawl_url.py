@@ -145,7 +145,7 @@ def crawl_topcv_url():
         context = None
         refresh_proxy = False
         found_count = 0
-        while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
+        while(page_number <= MAX_PAGE_CRAWL_URL and found_count < MAX_URL_CRAWL):
             try:
                 if context is None:
                     proxy = None
@@ -181,10 +181,12 @@ def crawl_topcv_url():
                             if not isinstance(items, list):
                                 continue
                             for item in items:
+                                if found_count >= MAX_URL_CRAWL:
+                                    break
                                 if not isinstance(item, dict):
                                     continue
                                 job_url = item.get("item", {}).get("url")
-                                if job_url in remain_urls:
+                                if not job_url or job_url in remain_urls:
                                     continue
                                 remain_urls.add(job_url)
                                 execute_query(
@@ -195,6 +197,8 @@ def crawl_topcv_url():
                     except json.JSONDecodeError:
                         continue
                 print(f"[MAIN] URL công việc đã thu thập từ trang {page_number}: {found_count}")
+                if found_count >= MAX_URL_CRAWL:
+                    break
                 if not page_next.is_visible():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
@@ -222,7 +226,7 @@ def crawl_itviec_url():
         context = None
         refresh_proxy = False
         found_count = 0
-        while(page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL):
+        while(page_number <= MAX_PAGE_CRAWL_URL and found_count < MAX_URL_CRAWL):
             try:
                 if context is None:
                     proxy = None
@@ -262,6 +266,8 @@ def crawl_itviec_url():
                     if not isinstance(items, list):
                         continue
                     for item in items:
+                        if found_count >= MAX_URL_CRAWL:
+                            break
                         if not isinstance(item, dict):
                             continue
                         job_url = item.get("url")
@@ -275,6 +281,8 @@ def crawl_itviec_url():
                         )
                         found_count += 1
                 print(f"[MAIN] Số lượng công việc đã thu thập từ trang {page_number}: {found_count}")
+                if found_count >= MAX_URL_CRAWL:
+                    break
                 if not page_next.is_visible():
                     print(f"[MAIN] Không còn trang tiếp theo.")
                     break
@@ -309,7 +317,7 @@ def crawl_vietnamworks_url():
         request_options = {"proxy": {"server": proxy}} if proxy else {}
         request_context = p.request.new_context(**request_options)
 
-        while page_number <= MAX_PAGE_CRAWL_URL and found_count <= MAX_URL_CRAWL:
+        while page_number <= MAX_PAGE_CRAWL_URL and found_count < MAX_URL_CRAWL:
             try:
                 body = VietnamWorks_search_body(page_number-1)
                 response = request_context.post(
@@ -335,6 +343,8 @@ def crawl_vietnamworks_url():
                     break
 
                 for job in jobs:
+                    if found_count >= MAX_URL_CRAWL:
+                        break
                     job_url = job.get("jobUrl")
 
                     if not job_url or job_url in remain_urls:
@@ -347,6 +357,8 @@ def crawl_vietnamworks_url():
                     )
                     found_count += 1
                 print(f"[MAIN] URL công việc đã thu thập đến trang {page_number}: {found_count}")
+                if found_count >= MAX_URL_CRAWL:
+                    break
                 if len(jobs) < 50:
                     break
                 page_number += 1

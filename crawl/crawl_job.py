@@ -25,6 +25,7 @@ from crawl.config import (
     PROXY_MODE,
     MODE,
     MAX_JOBS_PER_RUN,
+    MAX_JOBS_PER_SITE,
     MAX_RETRIES,
     MAX_NEXT_REDIRECTS
 )
@@ -952,17 +953,27 @@ def crawl_vietnamworks_job(url, proxy, lookup_pos, lookup_wm, lookup_loc, lookup
 def _main():
     start_time = time.time()
     sources = execute_query("""
-        SELECT 
-            s.src_id,
-            s.src_url,
-            st.site_id,
-            st.site_name
-        FROM source s
-        JOIN site st ON s.site_id = st.site_id
-        WHERE s.src_status = %s
-        ORDER BY s.src_id ASC
+        WITH ranked_sources AS (
+            SELECT
+                s.src_id,
+                s.src_url,
+                st.site_id,
+                st.site_name,
+                ROW_NUMBER() OVER (
+                    PARTITION BY s.site_id
+                    ORDER BY s.src_created_at DESC NULLS LAST, s.src_id ASC
+                ) AS site_rank
+            FROM source s
+            JOIN site st ON s.site_id = st.site_id
+            WHERE s.src_status = %s
+              AND st.site_name IN ('TopCV', 'ITviec', 'VietnamWorks')
+        )
+        SELECT src_id, src_url, site_id, site_name
+        FROM ranked_sources
+        WHERE site_rank <= %s
+        ORDER BY site_rank, site_name
         LIMIT %s
-    """, (SOURCE_STATUS_PENDING, MAX_JOBS_PER_RUN), fetch=True)
+    """, (SOURCE_STATUS_PENDING, MAX_JOBS_PER_SITE, MAX_JOBS_PER_RUN), fetch=True)
     lookup_pos = build_raw_lookup("pos")
     lookup_wm = build_raw_lookup("wm")
     lookup_loc = build_raw_lookup("loc")
