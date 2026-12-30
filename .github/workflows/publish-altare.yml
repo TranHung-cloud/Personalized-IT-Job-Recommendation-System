@@ -29,12 +29,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-verify-publish:
+  build:
+    name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: read
-      packages: write
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -42,19 +40,68 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build local image
+      - name: Build and export image
         uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64
-          load: true
           tags: itjob:local
+          outputs: type=docker,dest=${{ runner.temp }}/itjob-image.tar
           cache-from: type=gha
           cache-to: type=gha,mode=max
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
 
+      - name: Compress image archive
+        run: gzip -1 -- "$RUNNER_TEMP/itjob-image.tar"
+
+      - name: Upload image for later jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: altare-image
+          path: ${{ runner.temp }}/itjob-image.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: Verify
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out verification script
+        uses: actions/checkout@v6
+
+      - name: Download built image
+        uses: actions/download-artifact@v4
+        with:
+          name: altare-image
+          path: ${{ runner.temp }}
+
+      - name: Load built image
+        run: docker load --input "$RUNNER_TEMP/itjob-image.tar.gz"
+
       - name: Verify frontend, backend and Redis with a disposable database
         run: python3 deploy/altare/verify-image.py itjob:local
+
+  publish:
+    name: Publish
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download verified image
+        uses: actions/download-artifact@v4
+        with:
+          name: altare-image
+          path: ${{ runner.temp }}
+
+      - name: Load verified image
+        run: docker load --input "$RUNNER_TEMP/itjob-image.tar.gz"
 
       - name: Set registry image name
         id: image
@@ -63,7 +110,6 @@ jobs:
         run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -71,7 +117,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish verified image
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           IMAGE: ${{ steps.image.outputs.name }}
         run: |

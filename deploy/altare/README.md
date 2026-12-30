@@ -82,6 +82,11 @@ checks relevant pull requests and pushes to `main`. It can also be started from
 **Actions → Build and publish Altare image → Run workflow** after the workflow
 exists on the default branch.
 
+The Actions graph has three sequential jobs: **Build → Verify → Publish**. Build
+exports one compressed Docker image as an artifact, retained for one day. Verify
+and Publish each load that same artifact; Publish never rebuilds the image. Only
+Publish receives registry write permission, and it runs after Verify succeeds.
+
 It builds `linux/amd64` and runs [verify-image.py](verify-image.py) using only fake
 credentials and a disposable PostgreSQL database on an isolated Docker network.
 The checks cover missing configuration, frontend HTML, API proxying, a login/DB
